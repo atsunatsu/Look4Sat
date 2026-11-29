@@ -17,10 +17,14 @@
  */
 package com.rtbishop.look4sat.core.domain
 
+import com.rtbishop.look4sat.core.domain.source.Sources
 import com.rtbishop.look4sat.core.domain.utility.DataParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @ExperimentalCoroutinesApi
@@ -158,6 +162,56 @@ class DataParserTest {
         """.trimIndent().byteInputStream()
         val sat = dataParser.parseTLEStream(tleStream)[0]
         assert(!sat.hasDecayed(System.currentTimeMillis()))
+    }
+
+    private fun tleWithCatalogNumber(first: String, second: String = first): String = """
+        TEST
+        1 ${first}U 98067A   21320.51955234  .00001288  00000+0  31985-4 0  9990
+        2 ${second}  51.6447 309.4881 0004694 203.6966 299.8876 15.48582035312205
+    """.trimIndent()
+
+    @Test
+    fun `TLE catalog numbers decode numeric and Alpha-5 fields`() = runTest(testDispatcher) {
+        val cases = linkedMapOf(
+            "00005" to 5, "25544" to 25544, "99999" to 99999,
+            "A0000" to 100000, "A1101" to 101101, "A1102" to 101102,
+            "H9999" to 179999, "J0000" to 180000,
+            "N9999" to 229999, "P0000" to 230000, "Z9999" to 339999
+        )
+        val stream = cases.keys.joinToString("\n") { tleWithCatalogNumber(it) }.byteInputStream()
+        assertEquals(cases.values.toList(), dataParser.parseTLEStream(stream).map { it.catnum })
+    }
+
+    @Test
+    fun `Malformed Alpha-5 and mismatched TLE catalog numbers are rejected`() = runTest(testDispatcher) {
+        val invalid = listOf(
+            tleWithCatalogNumber("I1101"), tleWithCatalogNumber("O1101"),
+            tleWithCatalogNumber("A1X01"), tleWithCatalogNumber("a1101"),
+            tleWithCatalogNumber("A1101", "A1102")
+        )
+        val stream = (invalid + tleWithCatalogNumber("A1101")).joinToString("\n").byteInputStream()
+        assertEquals(listOf(101101), dataParser.parseTLEStream(stream).map { it.catnum })
+    }
+
+    @Test
+    fun `Alpha-5 and numeric CSV use the same catalog ID`() = runTest(testDispatcher) {
+        val csv = """
+            OBJECT_NAME,OBJECT_ID,EPOCH,MEAN_MOTION,ECCENTRICITY,INCLINATION,RA_OF_ASC_NODE,ARG_OF_PERICENTER,MEAN_ANOMALY,EPHEMERIS_TYPE,CLASSIFICATION_TYPE,NORAD_CAT_ID,ELEMENT_SET_NO,REV_AT_EPOCH,BSTAR,MEAN_MOTION_DOT,MEAN_MOTION_DDOT
+            TEST,1998-067A,2021-11-16T12:28:09.322176,15.48582035,.0004694,51.6447,309.4881,203.6966,299.8876,0,U,101101,999,31220,.31985E-4,.1288E-4,0
+        """.trimIndent()
+        assertEquals(
+            dataParser.parseCSVStream(csv.byteInputStream()).single().catnum,
+            dataParser.parseTLEStream(tleWithCatalogNumber("A1101").byteInputStream()).single().catnum
+        )
+    }
+
+    @Test
+    fun `Live satellite filters use the new catalog IDs`() {
+        assertTrue(101101 in Sources.amSatFmCatnums)
+        assertFalse(98205 in Sources.amSatFmCatnums)
+        assertFalse(101102 in Sources.amSatFmCatnums)
+        assertTrue(101102 in Sources.amSatLinearCatnums)
+        assertFalse(101101 in Sources.amSatLinearCatnums)
     }
 
     @Test
