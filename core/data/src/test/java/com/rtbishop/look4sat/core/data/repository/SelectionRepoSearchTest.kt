@@ -126,30 +126,35 @@ class SelectionRepoSearchTest {
 
     @Test
     fun `FM virtual type includes the BA7OPF RS95S UNNE-1B and IO-86 additions`() = runTest {
-        // RS95S / QMR-KWT-2 (67291), UNNE-1B (98205) and IO-86 / LAPAN-A2 (40931)
+        // RS95S / QMR-KWT-2 (67291), UNNE-1B (101101) and IO-86 / LAPAN-A2 (40931)
         // joined the hardcoded AMSAT Live FM set on 2026-10-09; each carries a V/U
         // FM repeater in SatNOGS ("V/U FM Transponder CTCSS 67.0 Hz",
         // "Mode V/U - FM Repeater (Voice + (A)FSK)", "V/U FM Voice (PL 88.5Hz)").
         // sampleItems contributes ISS (25544) only.
         val items = sampleItems + listOf(
             SatItem(catnum = 67291, name = "QMR-KWT-2 (RS95S)"),
-            SatItem(catnum = 98205, name = "UNNE-1B"),
+            SatItem(catnum = 101101, name = "UNNE-1B"),
+            SatItem(catnum = 98205, name = "UNNE-1B (old analysis ID)"),
+            SatItem(catnum = 101102, name = "Linear satellite"),
             SatItem(catnum = 40931, name = "LAPAN-A2 (IO-86)")
         )
         val repo = createRepo(items)
         repo.setTypes(listOf("AMSAT Live FM"))
         val results = repo.getEntriesFlow().first()
-        assertEquals(setOf(25544, 67291, 98205, 40931), results.map { it.catnum }.toSet())
+        assertEquals(setOf(25544, 67291, 101101, 40931), results.map { it.catnum }.toSet())
     }
 
     @Test
     fun `Linear virtual type shows only hardcoded linear satellites`() = runTest {
-        val repo = createRepo(sampleItems)
+        val repo = createRepo(sampleItems + listOf(
+            SatItem(catnum = 101102, name = "Linear satellite"),
+            SatItem(catnum = 101101, name = "UNNE-1B")
+        ))
         repo.setTypes(listOf("AMSAT Live Linear"))
         val results = repo.getEntriesFlow().first()
         // Hardcoded linear list: RS-44 (44909), FO-29 (24278), AO-7 (7530),
-        // AO-73 (39444), JO-97 (43803). Present in the sample DB: 7530, 39444, 43803.
-        assertEquals(setOf(7530, 39444, 43803), results.map { it.catnum }.toSet())
+        // AO-73 (39444), JO-97 (43803), 101102.
+        assertEquals(setOf(7530, 39444, 43803, 101102), results.map { it.catnum }.toSet())
     }
 
     @Test
