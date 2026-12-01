@@ -183,7 +183,8 @@ class WavelogUploadRepository internal constructor(
                     client.newCall(request).execute().use { response ->
                         val raw = response.body.string()
                         // Never expose the configured API key in user-copyable server diagnostics.
-                        val safe = raw.replace(settings.apiKey.trim(), "[redacted]")
+                        val safe = settings.apiKey.trim().takeIf { it.isNotEmpty() }
+                            ?.let { raw.replace(it, "[redacted]") } ?: raw
                         if (safe.length > 64 * 1024) {
                             WavelogUploadOutcome.Rejected(
                                 "HTTP ${response.code}: upload outcome unknown; response exceeded diagnostic limit. Check Wavelog before retrying.\n" +
@@ -270,7 +271,8 @@ internal fun classifyUploadResponse(code: Int, body: String, callsById: Map<Long
     return when {
         code in 200..299 -> {
             val json = runCatching { JSONObject(body) }.getOrNull()
-            if (json == null || json.optString("status").equals("abort", ignoreCase = true) ||
+            if (json == null || (!json.optString("status").equals("created", ignoreCase = true) &&
+                    !(json.has("adif_count") && json.has("adif_errors"))) ||
                 json.optInt("adif_errors", 0) > 0 ||
                 (json.has("adif_count") && json.optInt("adif_count", -1) != callsById.size)
             ) {
