@@ -132,9 +132,9 @@ class WavelogUploadMessagesTest {
     }
 
     @Test
-    fun `transport failure segment asks for a retry on the next upload`() {
+    fun `transport failure segment requests server verification`() {
         assertEquals(
-            "Wavelog: upload failed — it will retry with your next upload",
+            "Wavelog: upload outcome unknown — verify the server log before retrying",
             wavelogTransportFailureSegment()
         )
     }
