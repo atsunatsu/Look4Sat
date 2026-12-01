@@ -82,21 +82,30 @@ class WavelogUploadRepositoryTest {
     fun duplicatesAreCountedAndStillMarked() {
         val body = """{"status":"abort","messages":["Date/Time: 2026-10-04 12:34:00 Callsign: BG5JVM Band: 70CM Duplicate for BA7OPF<br>"]}"""
         val outcome = classifyUploadResponse(400, body, calls)
-        assertEquals(WavelogUploadOutcome.Imported(2, 1, 0, listOf(1L, 2L, 3L)), outcome)
+        assertTrue(outcome is WavelogUploadOutcome.Imported)
+        val imported = outcome as WavelogUploadOutcome.Imported
+        assertEquals(WavelogUploadOutcome.Imported(2, 1, 0, listOf(1L, 2L, 3L)), imported.copy(diagnostics = emptyList()))
+        assertTrue(imported.diagnostics.single().contains("Duplicate for"))
     }
 
     @Test
     fun skippedRecordIsNotMarked() {
         val body = """{"status":"abort","messages":["Differing locator <b>PM01</b> while importing QSO with <b>BH6RJD</b> for station locator <b>OL62TI</b>: SKIPPED<br>"]}"""
         val outcome = classifyUploadResponse(400, body, calls)
-        assertEquals(WavelogUploadOutcome.Imported(2, 0, 1, listOf(1L, 3L)), outcome)
+        assertTrue(outcome is WavelogUploadOutcome.Imported)
+        val imported = outcome as WavelogUploadOutcome.Imported
+        assertEquals(WavelogUploadOutcome.Imported(2, 0, 1, listOf(1L, 3L)), imported.copy(diagnostics = emptyList()))
+        assertTrue(imported.diagnostics.single().contains("SKIPPED"))
     }
 
     @Test
     fun duplicateAndSkipTogether() {
         val body = """{"status":"abort","messages":["Differing locator <b>PM01</b> while importing QSO with <b>BH6RJD</b> for station locator <b>OL62TI</b>: SKIPPED<br>Date/Time: 2026-10-04 12:34:00 Callsign: BG5JVM Band: 70CM Duplicate for BA7OPF<br>"]}"""
         val outcome = classifyUploadResponse(400, body, calls)
-        assertEquals(WavelogUploadOutcome.Imported(1, 1, 1, listOf(1L, 3L)), outcome)
+        assertTrue(outcome is WavelogUploadOutcome.Imported)
+        val imported = outcome as WavelogUploadOutcome.Imported
+        assertEquals(WavelogUploadOutcome.Imported(1, 1, 1, listOf(1L, 3L)), imported.copy(diagnostics = emptyList()))
+        assertEquals(2, imported.diagnostics.size)
     }
 
     @Test
@@ -125,6 +134,31 @@ class WavelogUploadRepositoryTest {
     fun htmlGarbageOrEmptyBodyMarksNothing() {
         assertTrue(classifyUploadResponse(400, "<html>oops</html>", calls) is WavelogUploadOutcome.Rejected)
         assertTrue(classifyUploadResponse(400, "", calls) is WavelogUploadOutcome.Failed)
+    }
+
+    @Test
+    fun mixedServerErrorsAreAllRetainedWithoutMarkingAnything() {
+        val outcome = classifyUploadResponse(400,
+            """{"messages":["Invalid satellite","Invalid band","Duplicate for BA7OPF"]}""", calls)
+        assertTrue(outcome is WavelogUploadOutcome.Rejected)
+        val message = (outcome as WavelogUploadOutcome.Rejected).message
+        assertTrue(message.contains("Invalid satellite"))
+        assertTrue(message.contains("Invalid band"))
+        assertTrue(message.contains("Duplicate for BA7OPF"))
+        assertTrue(message.contains("Outcome unknown for 3"))
+    }
+
+    @Test
+    fun repeatedCallsignCannotBeMappedSafely() {
+        val body = """{"messages":["Differing locator while importing QSO with <b>BG5JVM</b>: SKIPPED"]}"""
+        assertTrue(classifyUploadResponse(400, body, mapOf(1L to "BG5JVM", 2L to "BG5JVM")) is WavelogUploadOutcome.Rejected)
+    }
+
+    @Test
+    fun nonImportHttpResponseDoesNotMarkAnything() {
+        assertTrue(classifyUploadResponse(500, """{"messages":["Duplicate for BA7OPF"]}""", calls) is WavelogUploadOutcome.Rejected)
+        assertTrue(classifyUploadResponse(200, "<html>login</html>", calls) is WavelogUploadOutcome.Rejected)
+        assertTrue(classifyUploadResponse(200, "{}", calls) is WavelogUploadOutcome.Rejected)
     }
 
     // endregion
@@ -233,8 +267,20 @@ class WavelogUploadRepositoryTest {
         assertEquals(1, preview.count)
         assertEquals(2, preview.skipped)
         assertEquals(1, preview.reasons[WavelogProblem.GRID_MISMATCH])
+        assertEquals(1, preview.reasons[WavelogProblem.DUPLICATE])
+        assertEquals(listOf("PM01AA", "OL62TI"), preview.skippedContacts.map { it.loggedGrid })
         assertEquals(1, preview.submittedIds.size)
         assertEquals("Shenzhen · BA7OPF · OL62TI", preview.stationLabel)
+    }
+
+    @Test
+    fun prepareReportsMultipleReasonsForOneContact() = runBlocking {
+        val settings = WavelogUploadSettings(url = "http://example.org", apiKey = "k", stationId = "1", stationGrid = "OL55")
+        val record = sampleRecord(1_700_000_000_000L, "OL54AA").copy(status = QsoStatus.DRAFT)
+        val preview = WavelogUploadRepository().prepare(listOf(record), settings)
+        assertEquals(1, preview.skipped)
+        assertEquals(setOf(WavelogProblem.INCOMPLETE, WavelogProblem.GRID_MISMATCH), preview.skippedContacts.single().problems.toSet())
+        assertEquals(0, preview.count)
     }
 
     // endregion
