@@ -69,6 +69,7 @@ import com.rtbishop.look4sat.core.presentation.gridsLabel
 import com.rtbishop.look4sat.core.presentation.LoTWPositionWarningDialog
 import com.rtbishop.look4sat.core.presentation.LoTWUploadResultDialog
 import com.rtbishop.look4sat.core.presentation.WavelogUploadPreviewDialog
+import com.rtbishop.look4sat.core.presentation.WavelogDiagnosticsContent
 
 /** Shared radar log and CW quick-Log pass/frequency selection. */
 internal data class LogRecordTarget(
@@ -311,7 +312,7 @@ fun LogPage(
             shape = sheetDialogShape(),
             containerColor = sheetDialogContainerColor(),
             title = { SheetDialogTitle(if (logUiState.wavelogMode) "Wavelog Upload" else "LoTW Upload") },
-            text = { Text(logUiState.message) },
+            text = { if (logUiState.wavelogMode) WavelogDiagnosticsContent(logUiState.message) else Text(logUiState.message) },
             confirmButton = {
                 TextButton(onClick = logViewModel::clearMessage) { Text("OK") }
             }

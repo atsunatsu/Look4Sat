@@ -39,6 +39,8 @@ fun WavelogProblem.label(): String = when (this) {
     WavelogProblem.NOT_CONFIGURED -> "Wavelog upload not configured"
     WavelogProblem.NO_STATION -> "no station profile selected"
     WavelogProblem.GRID_MISMATCH -> "logged grid outside the Wavelog station grid"
+    WavelogProblem.INCOMPLETE -> "incomplete QSO"
+    WavelogProblem.DUPLICATE -> "duplicate within this upload batch"
 }
 
 /** One-line summary of the records excluded before a Wavelog upload (empty when none). */
@@ -46,7 +48,14 @@ fun wavelogSkipSummary(preview: WavelogUploadPreview): String {
     if (preview.skipped <= 0) return ""
     val detail = preview.reasons.entries.sortedByDescending { it.value }
         .joinToString(", ") { (problem, count) -> "$count× ${problem.label()}" }
-    return "${preview.skipped} QSO(s) skipped" + if (detail.isNotBlank()) " — $detail" else ""
+    return buildString {
+        append("${preview.skipped} QSO(s) skipped")
+        if (detail.isNotBlank()) append(" — $detail")
+        preview.skippedContacts.forEach { item ->
+            append("\n${item.contact} · MY_GRID: ${item.loggedGrid.ifBlank { "(empty)" }}")
+            append("\n  ${item.problems.joinToString("; ") { it.label() }}")
+        }
+    }
 }
 
 /** One-line result wording for a finished Wavelog upload. */
@@ -59,6 +68,7 @@ fun wavelogResultMessage(result: WavelogUploadOutcome): String = when (result) {
             if (result.duplicates > 0) append(" — ${result.duplicates} already there")
         }
         if (result.skipped > 0) append(" — ${result.skipped} skipped by Wavelog")
+        if (result.diagnostics.isNotEmpty()) append("\n" + result.diagnostics.joinToString("\n"))
     }
     is WavelogUploadOutcome.Rejected -> result.message
     is WavelogUploadOutcome.Failed -> result.message
@@ -87,4 +97,4 @@ fun wavelogConfirmedSegment(outcome: WavelogUploadOutcome, preview: WavelogUploa
 }
 
 /** Message when the piggybacked upload threw outright — records stay unmarked for retry. */
-fun wavelogTransportFailureSegment(): String = "Wavelog: upload failed — it will retry with your next upload"
+fun wavelogTransportFailureSegment(): String = "Wavelog: upload outcome unknown — verify the server log before retrying"

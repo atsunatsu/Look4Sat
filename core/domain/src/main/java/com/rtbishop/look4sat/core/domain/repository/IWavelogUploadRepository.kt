@@ -34,7 +34,14 @@ data class WavelogStationInfo(
 data class WavelogProbe(val rights: String, val stations: List<WavelogStationInfo>)
 
 /** Why a record (or the whole upload) cannot be submitted. */
-enum class WavelogProblem { NOT_CONFIGURED, NO_STATION, GRID_MISMATCH }
+enum class WavelogProblem { NOT_CONFIGURED, NO_STATION, GRID_MISMATCH, INCOMPLETE, DUPLICATE }
+
+/** One locally excluded contact, with every applicable validation reason. */
+data class WavelogSkippedContact(
+    val contact: String,
+    val loggedGrid: String,
+    val problems: List<WavelogProblem>
+)
 
 /** Records skipped before the POST (with reasons), plus the records that will be submitted. */
 data class WavelogUploadPreview(
@@ -49,7 +56,8 @@ data class WavelogUploadPreview(
     val blockedBy: WavelogProblem? = null,
     val stationId: String = "",
     val stationGrid: String = "",
-    val qsoGrids: List<String> = emptyList()
+    val qsoGrids: List<String> = emptyList(),
+    val skippedContacts: List<WavelogSkippedContact> = emptyList()
 )
 
 sealed interface WavelogUploadOutcome {
@@ -58,7 +66,8 @@ sealed interface WavelogUploadOutcome {
         val imported: Int,
         val duplicates: Int,
         val skipped: Int,
-        val markIds: List<Long>
+        val markIds: List<Long>,
+        val diagnostics: List<String> = emptyList()
     ) : WavelogUploadOutcome
 
     data class Rejected(val message: String) : WavelogUploadOutcome

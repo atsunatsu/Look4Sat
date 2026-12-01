@@ -25,6 +25,7 @@ import com.rtbishop.look4sat.core.domain.logbook.displayMode
 import com.rtbishop.look4sat.core.domain.model.WavelogUploadSettings
 import com.rtbishop.look4sat.core.domain.repository.IWavelogUploadRepository
 import com.rtbishop.look4sat.core.domain.repository.WavelogProblem
+import com.rtbishop.look4sat.core.domain.repository.WavelogSkippedContact
 import com.rtbishop.look4sat.core.domain.repository.WavelogProbe
 import com.rtbishop.look4sat.core.domain.repository.WavelogStationInfo
 import com.rtbishop.look4sat.core.domain.repository.WavelogUploadOutcome
@@ -100,37 +101,35 @@ class WavelogUploadRepository internal constructor(
                     return@withLock blocked(settings, WavelogProblem.NOT_CONFIGURED)
                 }
                 if (settings.stationId.isBlank()) return@withLock blocked(settings, WavelogProblem.NO_STATION)
-                var skipped = 0
+                val skippedContacts = mutableListOf<WavelogSkippedContact>()
                 val reasons = mutableMapOf<WavelogProblem, Int>()
                 val unique = hashSetOf<String>()
                 val submitted = records.sortedBy { it.startUtcMillis }.filter { record ->
-                    when {
-                        record.status != QsoStatus.COMPLETE -> {
-                            skipped++
-                            false
-                        }
-
-                        !gridCompatible(
-                            record.myFullGrids.takeIf { it.size > 1 }?.joinToString(",") ?: record.myGrid,
-                            settings.stationGrid
-                        ) -> {
-                            skipped++
-                            reasons[WavelogProblem.GRID_MISMATCH] = (reasons[WavelogProblem.GRID_MISMATCH] ?: 0) + 1
-                            false
-                        }
-
-                        !unique.add(stableQsoKey(record)) -> {
-                            skipped++
-                            false
-                        }
-
-                        else -> true
+                    val grid = record.myFullGrids.takeIf { it.size > 1 }?.joinToString(",") ?: record.myGrid
+                    val key = stableQsoKey(record)
+                    val problems = buildList {
+                        if (record.status != QsoStatus.COMPLETE) add(WavelogProblem.INCOMPLETE)
+                        if (!gridCompatible(grid, settings.stationGrid)) add(WavelogProblem.GRID_MISMATCH)
+                        if (key in unique) add(WavelogProblem.DUPLICATE)
+                    }
+                    if (problems.isEmpty()) {
+                        unique.add(key)
+                        true
+                    } else {
+                        problems.forEach { reasons[it] = (reasons[it] ?: 0) + 1 }
+                        skippedContacts.add(WavelogSkippedContact(
+                            contact = "${shortText(record.startUtcMillis)} ${record.theirCallsign} ${record.satelliteName}",
+                            loggedGrid = grid,
+                            problems = problems
+                        ))
+                        false
                     }
                 }
                 val preview = WavelogUploadPreview(
                     count = submitted.size,
-                    skipped = skipped,
+                    skipped = skippedContacts.size,
                     reasons = reasons,
+                    skippedContacts = skippedContacts,
                     stationLabel = stationLabel(settings),
                     stationId = settings.stationId,
                     stationGrid = settings.stationGrid,
@@ -182,11 +181,21 @@ class WavelogUploadRepository internal constructor(
                         .post(body.toRequestBody(jsonType))
                         .build()
                     client.newCall(request).execute().use { response ->
-                        val text = response.body.string().take(64 * 1024)
-                        classifyUploadResponse(response.code, text, payload.callsById)
+                        val raw = response.body.string()
+                        // Never expose the configured API key in user-copyable server diagnostics.
+                        val safe = settings.apiKey.trim().takeIf { it.isNotEmpty() }
+                            ?.let { raw.replace(it, "[redacted]") } ?: raw
+                        if (safe.length > 64 * 1024) {
+                            WavelogUploadOutcome.Rejected(
+                                "HTTP ${response.code}: upload outcome unknown; response exceeded diagnostic limit. Check Wavelog before retrying.\n" +
+                                    stripTags(safe.take(64 * 1024))
+                            )
+                        } else {
+                            classifyUploadResponse(response.code, safe, payload.callsById)
+                        }
                     }
                 } catch (_: Exception) {
-                    WavelogUploadOutcome.Failed("Upload failed — check server address/network (Tailscale on?)")
+                    WavelogUploadOutcome.Failed("Upload outcome unknown — check the server/network and verify Wavelog before retrying")
                 } finally {
                     payload.adif.fill(0)
                 }
@@ -253,58 +262,87 @@ internal fun gridCompatible(adifGrid: String, stationGrid: String): Boolean {
  * (they are marked, so a re-run converges), `SKIPPED` records are excluded from marking, and
  * any other message is surfaced verbatim with nothing marked.
  */
-internal fun classifyUploadResponse(code: Int, body: String, callsById: Map<Long, String>): WavelogUploadOutcome = when {
-    code in 200..299 -> WavelogUploadOutcome.Imported(
-        imported = callsById.size, duplicates = 0, skipped = 0, markIds = callsById.keys.toList()
-    )
-
-    code == 401 -> WavelogUploadOutcome.Failed("Wavelog rejected the API key or station (HTTP 401)")
-
-    code == 403 -> WavelogUploadOutcome.Failed(
-        "API key has no write permission — create a read & write key in Wavelog (Settings → API)"
-    )
-
-    else -> classifyAbortMessages(body, callsById)
+internal fun classifyUploadResponse(code: Int, body: String, callsById: Map<Long, String>): WavelogUploadOutcome {
+    val raw = rawMessages(body)
+    val lines = stripTags(raw).lines().map(String::trim).filter(String::isNotEmpty)
+    val detail = lines.joinToString("\n")
+    fun diagnostic(message: String): String =
+        "HTTP $code: $message" + if (detail.isBlank()) "" else "\n$detail"
+    return when {
+        code in 200..299 -> {
+            val json = runCatching { JSONObject(body) }.getOrNull()
+            if (json == null || json.optString("status").equals("abort", ignoreCase = true) ||
+                json.optString("status").equals("error", ignoreCase = true) ||
+                (!json.optString("status").equals("created", ignoreCase = true) &&
+                    !(json.has("adif_count") && json.has("adif_errors"))) ||
+                json.optInt("adif_errors", 0) > 0 ||
+                (json.has("adif_count") && json.optInt("adif_count", -1) != callsById.size)
+            ) {
+                WavelogUploadOutcome.Rejected(diagnostic(
+                    "Upload outcome unknown for ${callsById.size} QSO(s); verify Wavelog before retrying."
+                ))
+            } else {
+                WavelogUploadOutcome.Imported(callsById.size, 0, 0, callsById.keys.toList())
+            }
+        }
+        code == 401 -> WavelogUploadOutcome.Failed(diagnostic("Wavelog rejected the API key or station"))
+        code == 403 -> WavelogUploadOutcome.Failed(diagnostic("API key may lack write permission"))
+        code == 400 -> classifyAbortMessages(raw, lines, callsById)
+        else -> WavelogUploadOutcome.Rejected(diagnostic(
+            "Upload outcome unknown for ${callsById.size} QSO(s); verify Wavelog before retrying."
+        ))
+    }
 }
 
 private val skipCallRegex = Regex("importing QSO with\\s*<b>([^<]+)</b>", RegexOption.IGNORE_CASE)
 
-private fun classifyAbortMessages(body: String, callsById: Map<Long, String>): WavelogUploadOutcome {
-    val raw = rawMessages(body)
-    val lines = stripTags(raw).split('\n').map(String::trim).filter(String::isNotEmpty)
+private fun classifyAbortMessages(
+    raw: String, lines: List<String>, callsById: Map<Long, String>
+): WavelogUploadOutcome {
+    val details = lines.joinToString("\n")
+    fun unknown(reason: String) = WavelogUploadOutcome.Rejected(
+        "HTTP 400: $reason. Outcome unknown for ${callsById.size} QSO(s); none marked locally. Verify Wavelog before retrying." +
+            if (details.isBlank()) "" else "\n$details"
+    )
     if (lines.isEmpty()) {
-        return WavelogUploadOutcome.Failed("Wavelog did not accept the upload — check the server log")
+        return WavelogUploadOutcome.Failed(
+            "HTTP 400: No diagnostic returned; upload outcome unknown. Verify Wavelog before retrying."
+        )
     }
     val duplicates = lines.count { it.contains("Duplicate for", ignoreCase = true) }
     val skipLines = lines.filter { it.contains("SKIPPED", ignoreCase = true) }
     val others = lines.filter {
         !it.contains("Duplicate for", ignoreCase = true) && !it.contains("SKIPPED", ignoreCase = true)
     }
-    if (others.isNotEmpty()) {
-        return WavelogUploadOutcome.Rejected("Wavelog reported: ${others.first().take(200)}")
-    }
-    val submittedCalls = callsById.values.toSet()
+    if (others.isNotEmpty()) return unknown("Wavelog returned unclassified errors")
     val skipCalls = skipCallRegex.findAll(raw)
-        .map { it.groupValues[1].trim().uppercase(Locale.US) }.toSet()
-    if (skipLines.isNotEmpty() && (skipCalls.isEmpty() || skipCalls.any { it !in submittedCalls })) {
-        // A skip we cannot map back to a submitted record: stay conservative, mark nothing.
-        return WavelogUploadOutcome.Rejected("Some records were skipped by Wavelog — nothing was marked; review and retry")
-    }
+        .map { it.groupValues[1].trim().uppercase(Locale.US) }.toList()
+    // A callsign alone cannot identify a contact if it occurs more than once in the batch.
+    if (skipLines.size != skipCalls.size ||
+        skipCalls.distinct().size != skipCalls.size ||
+        skipCalls.any { call -> callsById.values.count { it == call } != 1 } ||
+        duplicates + skipCalls.size > callsById.size
+    ) return unknown("Server errors cannot be mapped uniquely to submitted records")
+
     val markIds = callsById.filterValues { it !in skipCalls }.keys.toList()
     val skipped = callsById.size - markIds.size
     val imported = (callsById.size - duplicates - skipped).coerceAtLeast(0)
-    return WavelogUploadOutcome.Imported(imported, duplicates, skipped, markIds)
+    return WavelogUploadOutcome.Imported(imported, duplicates, skipped, markIds, lines)
 }
 
 private fun rawMessages(body: String): String {
-    val json = runCatching { JSONObject(body) }.getOrNull()
-    return if (json != null) {
-        val messages = json.optJSONArray("messages")
-        if (messages != null) (0 until messages.length()).joinToString("") { messages.optString(it) }
-        else json.optString("reason")
-    } else {
-        body
-    }
+    val json = runCatching { JSONObject(body) }.getOrNull() ?: return body
+    val messages = json.optJSONArray("messages")
+    return buildList {
+        listOf("reason", "message", "error").forEach { key ->
+            json.optString(key).takeIf { it.isNotBlank() && it != "null" }?.let { add(it) }
+        }
+        if (messages != null) {
+            (0 until messages.length()).forEach { add(messages.optString(it)) }
+        } else {
+            json.optString("messages").takeIf { it.isNotBlank() && it != "null" }?.let { add(it) }
+        }
+    }.distinct().joinToString("\n")
 }
 
 private fun stripTags(raw: String): String = raw

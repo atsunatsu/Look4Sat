@@ -20,11 +20,18 @@ package com.rtbishop.look4sat.core.presentation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,7 +57,10 @@ fun WavelogUploadPreviewDialog(
         containerColor = sheetDialogContainerColor(),
         title = { SheetDialogTitle(stringResource(R.string.prefs_logbook_upload_wavelog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 if (preview.stationLabel.isNotBlank()) {
                     Text(
                         stringResource(R.string.wavelog_upload_preview_station, preview.stationLabel),
@@ -69,9 +79,14 @@ fun WavelogUploadPreviewDialog(
                 Text("${preview.count} QSO(s) · ${preview.firstUtc} – ${preview.lastUtc}", fontSize = 13.sp)
                 val skip = wavelogSkipSummary(preview)
                 if (skip.isNotBlank()) {
-                    Text(skip, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    SelectionContainer {
+                        Text(skip, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                    WavelogCopyDiagnostics(skip)
                 }
-                Text(preview.contacts.joinToString("\n") { it }, fontSize = 12.sp, maxLines = 8)
+                SelectionContainer {
+                    Text(preview.contacts.joinToString("\n"), fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {
@@ -83,4 +98,24 @@ fun WavelogUploadPreviewDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) }
         }
     )
+}
+
+
+/** Shared scrollable, selectable and explicitly copyable Wavelog result content. */
+@Composable
+fun WavelogDiagnosticsContent(message: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SelectionContainer {
+            Text(message, modifier = Modifier.heightIn(max = 350.dp).verticalScroll(rememberScrollState()))
+        }
+        WavelogCopyDiagnostics(message)
+    }
+}
+
+@Composable
+private fun WavelogCopyDiagnostics(message: String) {
+    val clipboard = LocalClipboardManager.current
+    TextButton(onClick = { clipboard.setText(AnnotatedString(message)) }) {
+        Text(stringResource(android.R.string.copy))
+    }
 }
