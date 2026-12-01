@@ -73,6 +73,7 @@ import com.rtbishop.look4sat.core.presentation.gridsLabel
 import com.rtbishop.look4sat.core.presentation.LoTWPositionWarningDialog
 import com.rtbishop.look4sat.core.presentation.LoTWUploadResultDialog
 import com.rtbishop.look4sat.core.presentation.WavelogUploadPreviewDialog
+import com.rtbishop.look4sat.core.presentation.WavelogDiagnosticsContent
 import com.rtbishop.look4sat.core.presentation.R
 import com.rtbishop.look4sat.core.presentation.SharedDialog
 import com.rtbishop.look4sat.core.presentation.SwipeController
@@ -393,7 +394,7 @@ fun LogbookDialog(
             shape = sheetDialogShape(),
             containerColor = sheetDialogContainerColor(),
             title = { SheetDialogTitle(if (wavelogMode) "Wavelog Upload" else "LoTW Upload") },
-            text = { Text(uploadMessage) },
+            text = { if (wavelogMode) WavelogDiagnosticsContent(uploadMessage) else Text(uploadMessage) },
             confirmButton = {
                 TextButton(onClick = onDismissMessage) { Text("OK") }
             }
