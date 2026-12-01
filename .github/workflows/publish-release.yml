@@ -389,15 +389,15 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.22.6
-          - Support Alpha-5 TLE catalog numbers and merge them with matching numeric OMM/CSV catalog IDs.
-          - Update AMSAT Live FM: replace the old UNNE-1B analysis ID 98205 with 101101.
-          - Add satellite 101102 to AMSAT Live Linear.
+          ## v4.4.8-ba7opf.22.7
+          - Show per-QSO Wavelog upload validation reasons and recorded own grids.
+          - Preserve multiple server errors and provide scrollable, copyable upload diagnostics.
+          - Avoid marking ambiguous or unverified upload results as successful.
 
-          ## v4.4.8-ba7opf.22.6
-          - 支持 Alpha-5 TLE 卫星编号，与相同数字编号的 OMM/CSV 星历统一处理。
-          - 更新 AMSAT Live FM：将 UNNE-1B 的旧临时编号 98205 替换为 101101。
-          - AMSAT Live Linear 新增卫星 101102。
+          ## v4.4.8-ba7opf.22.7
+          - 显示 Wavelog 被跳过的通联及其本台网格、具体校验原因。
+          - 保留多条服务器错误信息，支持滚动查看和复制上传诊断。
+          - 避免将无法确认或存在歧义的上传结果标记为成功。
           RELEASE_NOTES
           )"
           fi
