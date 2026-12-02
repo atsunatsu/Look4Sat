@@ -209,7 +209,7 @@ class CalculatorReferenceUiTest {
 
         val tuning = tunings.last()
         assertEquals(CalculatorFrequencyAnchor.SATELLITE, tuning.anchor)
-        assertNotEquals(reference.txHz, tuning.frequencyHz)
+        assertTrue(tuning.frequencyHz != reference.txHz)
         val expected = tuning.frequencies(radio, position.value, 2500)!!
         compose.onNodeWithTag("calculatorTxFrequency").assertTextEquals(
             String.format(java.util.Locale.ENGLISH, "%.6f", expected.nominalTxHz / 1_000_000.0)
