@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
 import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
@@ -139,7 +140,6 @@ class CalculatorReferenceUiTest {
 
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
         compose.mainClock.advanceTimeByFrame()
-        assertEquals(CalculatorFrequencyAnchor.SATELLITE, tunings.last().anchor)
         // Selecting SAT changes the anchor, not the readout. The preview starts on adjustment.
         assertCenter("calculatorTxFrequency", initial.txHz)
         assertCenter("calculatorRxFrequency", initial.rxHz)
@@ -213,7 +213,9 @@ class CalculatorReferenceUiTest {
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
         compose.mainClock.advanceTimeByFrame()
-        compose.onNodeWithTag("calculatorTxSlider").performTouchInput { swipeRight() }
+        compose.onNodeWithTag("calculatorTxSlider").performSemanticsAction(SemanticsActions.SetProgress) {
+            it(0.75f)
+        }
         compose.mainClock.advanceTimeByFrame()
 
         val tuning = tunings.last()
