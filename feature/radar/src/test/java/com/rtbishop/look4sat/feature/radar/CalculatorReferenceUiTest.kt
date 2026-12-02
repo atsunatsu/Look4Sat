@@ -10,7 +10,7 @@ import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
 import com.rtbishop.look4sat.core.domain.utility.CalculatorReference
 import com.rtbishop.look4sat.core.domain.utility.CalculatorTuning
-import com.rtbishop.look4sat.core.domain.utility.DopplerFrequencyCalculator
+import com.rtbishop.look4sat.core.domain.utility.DopplerFrequencyCalculator as DopplerFrequencyMath
 import com.rtbishop.look4sat.core.domain.utility.TransponderMapper
 import com.rtbishop.look4sat.core.domain.utility.frequencies
 import com.rtbishop.look4sat.core.domain.utility.withCalculatorReference
@@ -112,8 +112,8 @@ class CalculatorReferenceUiTest {
         val nominalRxHigh = maxOf(calibrated.downlinkLow!!, calibrated.downlinkHigh!!) + 2500L
         fun nominalRxFor(txHz: Long) =
             (TransponderMapper.mapUplinkToDownlink(txHz, calibrated) ?: error("Invalid transponder mapping")) + 2500L
-        val groundTx = DopplerFrequencyCalculator.groundUplinkRange(calibrated, position.value)!!
-        val groundRx = DopplerFrequencyCalculator.groundDownlinkRangeWithOffset(
+        val groundTx = DopplerFrequencyMath.groundUplinkRange(calibrated, position.value)!!
+        val groundRx = DopplerFrequencyMath.groundDownlinkRangeWithOffset(
             calibrated, position.value, 2500
         )!!
 
