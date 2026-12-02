@@ -28,6 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +57,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -542,6 +547,21 @@ internal fun DopplerFrequencyCalculator(
 }
 
 @Composable
+private fun CalculatorAnchorLabel(label: String) {
+    BasicText(
+        text = label,
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
+        style = LocalTextStyle.current.copy(
+            color = LocalContentColor.current,
+            textAlign = TextAlign.Center
+        )
+    )
+}
+
+@Composable
 private fun CalculatorContent(
     transponder: SatRadio,
     orbitalPos: OrbitalPos?,
@@ -856,9 +876,12 @@ private fun CalculatorContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // TX/RX/SAT anchor buttons
+                // The tracking calculator has three chips; give them more room
+                // while keeping the Offset field on the same row.
                 Row(
-                    modifier = Modifier.weight(if (showStepSelector) 1.25f else 1f),
+                    modifier = Modifier.weight(
+                        if (showStepSelector) 1.25f else if (!displayNominalFrequencies) 1.65f else 1f
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -879,8 +902,7 @@ private fun CalculatorContent(
                             publishTuning()
                         },
                         label = {
-                            Text("TX", fontSize = 13.sp, textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth())
+                            CalculatorAnchorLabel("TX")
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
@@ -905,8 +927,7 @@ private fun CalculatorContent(
                             publishTuning()
                         },
                         label = {
-                            Text("RX", fontSize = 13.sp, textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth())
+                            CalculatorAnchorLabel("RX")
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
@@ -943,10 +964,9 @@ private fun CalculatorContent(
                                 publishTuning()
                             },
                             label = {
-                                Text("SAT", fontSize = 13.sp, textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth())
+                                CalculatorAnchorLabel("SAT")
                             },
-                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("calculatorSatelliteMode")
+                            modifier = Modifier.weight(1.15f).fillMaxHeight().testTag("calculatorSatelliteMode")
                         )
                     }
                 }
@@ -976,19 +996,7 @@ private fun CalculatorContent(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
-                                .testTag("cwCalculatorOffsetInput"),
-                            decorationBox = { innerTextField ->
-                                if (offsetKHz.isEmpty()) {
-                                    Text(
-                                        text = "Offset (kHz)",
-                                        modifier = Modifier.fillMaxWidth(),
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                                innerTextField()
-                            }
+                                .testTag("cwCalculatorOffsetInput")
                         )
                         if (showStepSelector) {
                             val increaseDescription = stringResource(R.string.cw_console_increase_offset)
@@ -1036,6 +1044,23 @@ private fun CalculatorContent(
                             }
                         }
                     }
+                    // Floating label cuts into the outline, so it never competes with
+                    // the editable value for horizontal space.
+                    BasicText(
+                        text = "Offset (kHz)",
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = 10.dp, y = (-8).dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 4.dp)
+                            .testTag("cwCalculatorOffsetLabel"),
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
+                        style = LocalTextStyle.current.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    )
                 }
                 if (showStepSelector) {
                     var stepMenuExpanded by remember { mutableStateOf(false) }
