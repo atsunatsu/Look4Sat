@@ -746,7 +746,7 @@ private fun CalculatorContent(
             EditedField.PASSBAND, EditedField.SATELLITE -> CalculatorFrequencyAnchor.SATELLITE
         }
         val hz = if(anchor == CalculatorFrequencyAnchor.SATELLITE)
-            nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).toLong()
+            nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).roundToLong()
         else when(lastEditedField) {
             EditedField.TX -> txFrequencyHz
             EditedField.RX -> rxFrequencyHz
