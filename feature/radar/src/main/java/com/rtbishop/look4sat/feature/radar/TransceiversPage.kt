@@ -98,6 +98,7 @@ import com.rtbishop.look4sat.core.presentation.infiniteMarquee
 import java.math.BigDecimal
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.math.roundToLong
 
 @Composable
