@@ -565,7 +565,6 @@ private fun CalculatorContent(
             satelliteReadoutVisible = false
             satelliteReadoutRevision = 0
         } else if (satelliteReadoutRevision > 0) {
-            satelliteReadoutVisible = true
             kotlinx.coroutines.delay(500.milliseconds)
             satelliteReadoutVisible = false
         }
@@ -821,6 +820,7 @@ private fun CalculatorContent(
         txFrequencyHz = txAtPassbandPosition(passbandPosition)
         rxFrequencyHz = downlinkFor(txFrequencyHz) ?: rxFrequencyHz
         if (!displayNominalFrequencies && lastEditedField == EditedField.SATELLITE) {
+            satelliteReadoutVisible = true
             satelliteReadoutRevision += 1
         }
         publishTuning()
@@ -832,6 +832,7 @@ private fun CalculatorContent(
         val targetTxHz = TransponderMapper.mapDownlinkToUplink(targetRxHz - offsetHz, transponder)
             ?.coerceIn(nominalTxLow, nominalTxLow + nominalTxRange) ?: return
         if (!displayNominalFrequencies && lastEditedField == EditedField.SATELLITE) {
+            satelliteReadoutVisible = true
             satelliteReadoutRevision += 1
         }
         passbandPosition = ((targetTxHz - nominalTxLow).toDouble() / nominalTxRange.toDouble())
