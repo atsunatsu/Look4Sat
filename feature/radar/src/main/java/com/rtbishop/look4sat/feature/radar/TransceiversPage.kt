@@ -1046,7 +1046,7 @@ private fun CalculatorContent(
                     }
                     // Floating label cuts into the outline, so it never competes with
                     // the editable value for horizontal space.
-                    Text(
+                    BasicText(
                         text = "Offset (kHz)",
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -1054,10 +1054,12 @@ private fun CalculatorContent(
                             .background(MaterialTheme.colorScheme.surface)
                             .padding(horizontal = 4.dp)
                             .testTag("cwCalculatorOffsetLabel"),
-                        fontSize = 11.sp,
                         maxLines = 1,
                         softWrap = false,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp),
+                        style = LocalTextStyle.current.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     )
                 }
                 if (showStepSelector) {
