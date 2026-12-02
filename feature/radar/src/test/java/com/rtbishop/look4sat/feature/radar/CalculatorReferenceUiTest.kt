@@ -10,7 +10,9 @@ import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
 import com.rtbishop.look4sat.core.domain.utility.CalculatorReference
 import com.rtbishop.look4sat.core.domain.utility.CalculatorTuning
+import com.rtbishop.look4sat.core.domain.utility.DopplerFrequencyCalculator
 import com.rtbishop.look4sat.core.domain.utility.frequencies
+import com.rtbishop.look4sat.core.domain.utility.withCalculatorReference
 import com.rtbishop.look4sat.core.presentation.MainTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -77,6 +79,142 @@ class CalculatorReferenceUiTest {
 
     @Test fun trackingCalculatorUpdatesBothReferencesWithoutAutomaticallyRetuning()=exercise(false)
     @Test fun cwCalculatorUsesTheSameReferencesAndKeepsNominalTuningAcrossDopplerChanges()=exercise(true)
+
+    @Test fun satelliteModePreviewsNominalFrequenciesAndDebouncesTheReturnToDoppler() {
+        val reference = CalculatorReference(145962000, 435057000, 2500)
+        val position = mutableStateOf(OrbitalPos(distanceRate = 7.0))
+        val tunings = mutableListOf<CalculatorTuning>()
+        var pair = 0L to 0L
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MainTheme(isDarkTheme = false) {
+                DopplerFrequencyCalculator(
+                    radio,
+                    position.value,
+                    offsetKHz = "2.5",
+                    initialTxBaseHz = reference.txHz,
+                    reference = reference,
+                    onFrequencyChange = { tx, rx -> pair = tx to rx },
+                    onTuningChange = { tunings += it }
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        val calibrated = radio.withCalculatorReference(reference)!!
+        val initial = CalculatorTuning(
+            radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz, reference
+        ).frequencies(radio, position.value, 2500)!!
+        val nominalTxLow = calibrated.uplinkLow!!
+        val nominalTxHigh = calibrated.uplinkHigh!!
+        val nominalRxLow = minOf(calibrated.downlinkLow!!, calibrated.downlinkHigh!!) + 2500L
+        val nominalRxHigh = maxOf(calibrated.downlinkLow!!, calibrated.downlinkHigh!!) + 2500L
+        val groundTx = DopplerFrequencyCalculator.groundUplinkRange(calibrated, position.value)!!
+        val groundRx = DopplerFrequencyCalculator.groundDownlinkRangeWithOffset(
+            calibrated, position.value, 2500
+        )!!
+
+        fun assertCenter(tag: String, hz: Long) {
+            compose.onNodeWithTag(tag).assertTextEquals(
+                String.format(java.util.Locale.ENGLISH, "%.6f", hz / 1_000_000.0)
+            )
+        }
+        fun assertEdge(tag: String, hz: Long) {
+            compose.onNodeWithTag(tag).assertTextEquals(
+                String.format(java.util.Locale.ENGLISH, "%.4f", hz / 1_000_000.0)
+            )
+        }
+
+        compose.runOnIdle {
+            assertEquals(initial.txHz, pair.first)
+            assertEquals(initial.rxHz, pair.second)
+        }
+        assertCenter("calculatorTxFrequency", initial.txHz)
+        assertCenter("calculatorRxFrequency", initial.rxHz)
+        assertEdge("calculatorTxLow", groundTx.first)
+        assertEdge("calculatorTxHigh", groundTx.last)
+        assertEdge("calculatorRxLow", groundRx.first)
+        assertEdge("calculatorRxHigh", groundRx.last)
+
+        compose.onNodeWithTag("calculatorSatelliteMode").performClick()
+        compose.onNodeWithTag("calculatorSatelliteMode").assertIsSelected()
+        // Selecting SAT changes the anchor, not the readout. The preview starts on adjustment.
+        assertCenter("calculatorTxFrequency", initial.txHz)
+        assertCenter("calculatorRxFrequency", initial.rxHz)
+
+        compose.onAllNodesWithText("+").onFirst().performClick()
+        val first = CalculatorTuning(
+            radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz + 1_000L, reference
+        ).frequencies(radio, position.value, 2500)!!
+        compose.waitForIdle()
+        assertCenter("calculatorTxFrequency", first.nominalTxHz)
+        assertCenter("calculatorRxFrequency", first.nominalRxHz)
+        assertEdge("calculatorTxLow", nominalTxLow)
+        assertEdge("calculatorTxHigh", nominalTxHigh)
+        assertEdge("calculatorRxLow", nominalRxLow)
+        assertEdge("calculatorRxHigh", nominalRxHigh)
+
+        // A second adjustment restarts the 500 ms timer instead of allowing the first one to expire.
+        compose.mainClock.advanceTimeBy(300)
+        compose.onAllNodesWithText("+").onFirst().performClick()
+        val second = CalculatorTuning(
+            radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz + 2_000L, reference
+        ).frequencies(radio, position.value, 2500)!!
+        compose.waitForIdle()
+        assertCenter("calculatorTxFrequency", second.nominalTxHz)
+        assertCenter("calculatorRxFrequency", second.nominalRxHz)
+
+        compose.mainClock.advanceTimeBy(300)
+        assertCenter("calculatorTxFrequency", second.nominalTxHz)
+        assertCenter("calculatorRxFrequency", second.nominalRxHz)
+        compose.mainClock.advanceTimeBy(250)
+        compose.waitForIdle()
+        assertCenter("calculatorTxFrequency", second.txHz)
+        assertCenter("calculatorRxFrequency", second.rxHz)
+        assertEdge("calculatorTxLow", groundTx.first)
+        assertEdge("calculatorTxHigh", groundTx.last)
+        assertEdge("calculatorRxLow", groundRx.first)
+        assertEdge("calculatorRxHigh", groundRx.last)
+        compose.runOnIdle {
+            assertEquals(second.txHz, pair.first)
+            assertEquals(second.rxHz, pair.second)
+            assertEquals(CalculatorFrequencyAnchor.SATELLITE, tunings.last().anchor)
+        }
+    }
+
+    @Test fun satelliteModeSliderAdjustsTheSamePassbandPointInSatelliteFrequencies() {
+        val reference = CalculatorReference(145962000, 435057000, 2500)
+        val position = mutableStateOf(OrbitalPos(distanceRate = 7.0))
+        val tunings = mutableListOf<CalculatorTuning>()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MainTheme(isDarkTheme = false) {
+                DopplerFrequencyCalculator(
+                    radio,
+                    position.value,
+                    offsetKHz = "2.5",
+                    initialTxBaseHz = reference.txHz,
+                    reference = reference,
+                    onTuningChange = { tunings += it }
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("calculatorSatelliteMode").performClick()
+        compose.onNodeWithTag("calculatorTxSlider").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+
+        val tuning = tunings.last()
+        assertEquals(CalculatorFrequencyAnchor.SATELLITE, tuning.anchor)
+        assertNotEquals(reference.txHz, tuning.frequencyHz)
+        val expected = tuning.frequencies(radio, position.value, 2500)!!
+        compose.onNodeWithTag("calculatorTxFrequency").assertTextEquals(
+            String.format(java.util.Locale.ENGLISH, "%.6f", expected.nominalTxHz / 1_000_000.0)
+        )
+        compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals(
+            String.format(java.util.Locale.ENGLISH, "%.6f", expected.nominalRxHz / 1_000_000.0)
+        )
+    }
 
     @Test fun cwStepSelectorSupportsQuarterKilohertzAndSnapsTheVisibleFrequency() {
         val step = mutableLongStateOf(1_000L)
