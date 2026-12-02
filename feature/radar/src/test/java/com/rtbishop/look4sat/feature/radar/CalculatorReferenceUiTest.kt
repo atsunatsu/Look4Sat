@@ -6,7 +6,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
@@ -17,6 +16,10 @@ import com.rtbishop.look4sat.core.domain.utility.TransponderMapper
 import com.rtbishop.look4sat.core.domain.utility.frequencies
 import com.rtbishop.look4sat.core.domain.utility.withCalculatorReference
 import com.rtbishop.look4sat.core.presentation.MainTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withContext
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +35,20 @@ class CalculatorReferenceUiTest {
     @get:Rule val compose=createComposeRule()
     private val radio=SatRadio("linear","Linear Transponder",true,435000000,435100000,"USB",
         145900000,146000000,"USB",true,12345)
+
+    // Keep normal Compose recomposition enabled. Only the preview delay uses virtual time,
+    // so a UI assertion cannot accidentally advance the 500 ms timeout.
+    private class PreviewClock {
+        private val scheduler = TestCoroutineScheduler()
+        private val dispatcher = StandardTestDispatcher(scheduler)
+
+        suspend fun waitFor(millis: Long) = withContext(dispatcher) { delay(millis) }
+
+        fun advanceBy(millis: Long) {
+            scheduler.advanceTimeBy(millis)
+            scheduler.runCurrent()
+        }
+    }
 
     private fun exercise(nominal: Boolean) {
         val reference=mutableStateOf(CalculatorReference(145962000,435057000,2500))
@@ -84,6 +101,7 @@ class CalculatorReferenceUiTest {
     @Test fun cwCalculatorUsesTheSameReferencesAndKeepsNominalTuningAcrossDopplerChanges()=exercise(true)
 
     @Test fun satelliteModePreviewsNominalFrequenciesAndDebouncesTheReturnToDoppler() {
+        val previewClock = PreviewClock()
         val reference = CalculatorReference(145962000, 435057000, 2500)
         val position = mutableStateOf(OrbitalPos(distanceRate = 7.0))
         val tunings = mutableListOf<CalculatorTuning>()
@@ -97,12 +115,12 @@ class CalculatorReferenceUiTest {
                     initialTxBaseHz = reference.txHz,
                     reference = reference,
                     onFrequencyChange = { tx, rx -> pair = tx to rx },
-                    onTuningChange = { tunings += it }
+                    onTuningChange = { tunings += it },
+                    satellitePreviewDelay = previewClock::waitFor
                 )
             }
         }
         compose.waitForIdle()
-        compose.mainClock.autoAdvance = false
 
         val calibrated = radio.withCalculatorReference(reference)!!
         val initial = CalculatorTuning(
@@ -121,10 +139,7 @@ class CalculatorReferenceUiTest {
 
         fun assertCenter(tag: String, hz: Long) {
             val expected = String.format(java.util.Locale.ENGLISH, "%.6f", hz / 1_000_000.0)
-            val actual = compose.onNodeWithTag(tag).fetchSemanticsNode()
-                .config[SemanticsProperties.Text].joinToString("") { it.text }
-            println("SAT_CENTER $tag expected=$expected actual=$actual")
-            assertEquals(expected, actual)
+            compose.onNodeWithTag(tag).assertTextEquals(expected)
         }
         fun assertEdge(tag: String, hz: Long) {
             compose.onNodeWithTag(tag).assertTextEquals(
@@ -132,8 +147,6 @@ class CalculatorReferenceUiTest {
             )
         }
 
-        // The live pair is published after the first user adjustment; initial
-        // composition only initializes the calculator's local frequency state.
         assertCenter("calculatorTxFrequency", initial.txHz)
         assertCenter("calculatorRxFrequency", initial.rxHz)
         assertEdge("calculatorTxLow", groundTx.first)
@@ -142,13 +155,13 @@ class CalculatorReferenceUiTest {
         assertEdge("calculatorRxHigh", groundRx.last)
 
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
-        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
         // Selecting SAT changes the anchor, not the readout. The preview starts on adjustment.
         assertCenter("calculatorTxFrequency", initial.txHz)
         assertCenter("calculatorRxFrequency", initial.rxHz)
 
         compose.onNodeWithTag("calculatorTxIncrease").performClick()
-        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
         val first = CalculatorTuning(
             radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz + 1_000L, reference
         ).frequencies(radio, position.value, 2500)!!
@@ -160,11 +173,11 @@ class CalculatorReferenceUiTest {
         assertEdge("calculatorRxHigh", nominalRxHigh)
 
         // A second adjustment restarts the 500 ms timer instead of allowing the first one to expire.
-        compose.mainClock.advanceTimeBy(300)
+        previewClock.advanceBy(300)
         // Use the RX increment this time; an inverted transponder must move to the
         // corresponding point in the opposite direction on the TX passband.
         compose.onNodeWithTag("calculatorRxIncrease").performClick()
-        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
         val secondNominalRx = nominalRxFor(first.nominalTxHz) + 1_000L
         val secondNominalTx = TransponderMapper.mapDownlinkToUplink(
             secondNominalRx - 2500L, calibrated
@@ -175,11 +188,19 @@ class CalculatorReferenceUiTest {
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
         assertCenter("calculatorRxFrequency", nominalRxFor(second.nominalTxHz))
 
-        compose.mainClock.advanceTimeBy(300)
+        compose.runOnIdle {
+            assertEquals(second.txHz, pair.first)
+            assertEquals(second.rxHz, pair.second)
+        }
+        previewClock.advanceBy(499)
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
         assertCenter("calculatorRxFrequency", nominalRxFor(second.nominalTxHz))
-        compose.mainClock.advanceTimeBy(250)
-        compose.mainClock.advanceTimeByFrame()
+        previewClock.advanceBy(1)
+        compose.waitUntil(timeoutMillis = 3_000) {
+            compose.onAllNodesWithText(
+                String.format(java.util.Locale.ENGLISH, "%.6f", second.txHz / 1_000_000.0)
+            ).fetchSemanticsNodes().isNotEmpty()
+        }
         assertCenter("calculatorTxFrequency", second.txHz)
         assertCenter("calculatorRxFrequency", second.rxHz)
         assertEdge("calculatorTxLow", groundTx.first)
@@ -194,6 +215,7 @@ class CalculatorReferenceUiTest {
     }
 
     @Test fun satelliteModeSliderAdjustsTheSamePassbandPointInSatelliteFrequencies() {
+        val previewClock = PreviewClock()
         val reference = CalculatorReference(145962000, 435057000, 2500)
         val position = mutableStateOf(OrbitalPos(distanceRate = 7.0))
         val tunings = mutableListOf<CalculatorTuning>()
@@ -208,18 +230,18 @@ class CalculatorReferenceUiTest {
                     offsetKHz = "2.5",
                     initialTxBaseHz = reference.txHz,
                     reference = reference,
-                    onTuningChange = { tunings += it }
+                    onTuningChange = { tunings += it },
+                    satellitePreviewDelay = previewClock::waitFor
                 )
             }
         }
         compose.waitForIdle()
-        compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
-        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
         compose.onNodeWithTag("calculatorTxSlider").performSemanticsAction(SemanticsActions.SetProgress) {
             it(0.75f)
         }
-        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
 
         val tuning = tunings.last()
         assertEquals(CalculatorFrequencyAnchor.SATELLITE, tuning.anchor)
@@ -228,10 +250,12 @@ class CalculatorReferenceUiTest {
         val expectedTxText = String.format(
             java.util.Locale.ENGLISH, "%.6f", expected.nominalTxHz / 1_000_000.0
         )
-        val actualTxText = compose.onNodeWithTag("calculatorTxFrequency").fetchSemanticsNode()
-            .config[SemanticsProperties.Text].joinToString("") { it.text }
-        println("SAT_SLIDER_TX expected=$expectedTxText actual=$actualTxText")
-        assertEquals(expectedTxText, actualTxText)
+        compose.onNodeWithTag("calculatorTxFrequency").assertTextEquals(expectedTxText)
+        val expectedSliderTx = snapCalculatorFrequency(
+            calibrated.uplinkLow!! + ((calibrated.uplinkHigh!! - calibrated.uplinkLow!!) * 0.75).toLong(),
+            1_000L
+        )
+        assertEquals(expectedSliderTx, tuning.frequencyHz)
         compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals(
             String.format(
                 java.util.Locale.ENGLISH,

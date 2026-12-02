@@ -97,7 +97,7 @@ import com.rtbishop.look4sat.core.presentation.R
 import com.rtbishop.look4sat.core.presentation.infiniteMarquee
 import java.math.BigDecimal
 import java.util.Locale
-import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import kotlin.math.roundToLong
 
 @Composable
@@ -531,12 +531,13 @@ internal fun DopplerFrequencyCalculator(
     reference: CalculatorReference? = null,
     frequencyStepHz: Long = CALCULATOR_FREQUENCY_STEP_HZ,
     onFrequencyStepChange: ((Long) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    satellitePreviewDelay: suspend (Long) -> Unit = { delay(it) }
 ) {
     val calibrated = remember(transponder, reference) { transponder.withCalculatorReference(reference) } ?: return
     CalculatorContent(calibrated, orbitalPos, offsetKHz, onOffsetChange, onFrequencyChange,
         onTuningChange, initialTxBaseHz, editingEnabled, displayNominalFrequencies, reference,
-        frequencyStepHz, onFrequencyStepChange, modifier)
+        frequencyStepHz, onFrequencyStepChange, modifier, satellitePreviewDelay)
 }
 
 @Composable
@@ -553,7 +554,8 @@ private fun CalculatorContent(
     reference: CalculatorReference?,
     frequencyStepHz: Long,
     onFrequencyStepChange: ((Long) -> Unit)?,
-    modifier: Modifier
+    modifier: Modifier,
+    satellitePreviewDelay: suspend (Long) -> Unit
 ) {
     if (orbitalPos == null || !DopplerFrequencyCalculator.isLinearTransponder(transponder)) return
 
@@ -565,7 +567,7 @@ private fun CalculatorContent(
             satelliteReadoutVisible = false
             satelliteReadoutRevision = 0
         } else if (satelliteReadoutRevision > 0) {
-            kotlinx.coroutines.delay(500.milliseconds)
+            satellitePreviewDelay(500L)
             satelliteReadoutVisible = false
         }
     }
@@ -611,10 +613,12 @@ private fun CalculatorContent(
     val rxRange = rxHigh - rxLow
     if (txRange <= 0L || rxRange <= 0L) return
 
-    fun txAtPassbandPosition(position: Float): Long {
-        val nominal = nominalTxLow + (position.coerceIn(0f, 1f) * nominalTxRange).toLong()
-        return orbitalPos.getUplinkFreq(nominal).coerceIn(txLow, txHigh)
-    }
+    // Use the same rounded satellite frequency for the UI, live radio pair and tuning anchor.
+    fun nominalTxAtPassbandPosition(position: Float): Long =
+        nominalTxLow + (position.coerceIn(0f, 1f).toDouble() * nominalTxRange).roundToLong()
+
+    fun txAtPassbandPosition(position: Float): Long =
+        orbitalPos.getUplinkFreq(nominalTxAtPassbandPosition(position)).coerceIn(txLow, txHigh)
 
     fun downlinkFor(txHz: Long): Long? =
         DopplerFrequencyCalculator.computeDownlinkFromUplinkWithOffset(
@@ -696,7 +700,7 @@ private fun CalculatorContent(
     val useSatelliteDomainForControl = displayNominalFrequencies || lastEditedField == EditedField.SATELLITE
     val showNominalFrequencies = displayNominalFrequencies ||
         (lastEditedField == EditedField.SATELLITE && satelliteReadoutVisible)
-    val nominalTxDisplayHz = nominalTxLow + (passbandPosition.coerceIn(0f, 1f).toDouble() * nominalTxRange).roundToLong()
+    val nominalTxDisplayHz = nominalTxAtPassbandPosition(passbandPosition)
     val nominalRxDisplayHz = TransponderMapper.mapUplinkToDownlink(nominalTxDisplayHz, transponder)
         ?.let { (it + offsetHz).coerceIn(nominalRxLow, nominalRxHigh) }
         ?: (nominalRxLow + ((passbandPosition.coerceIn(0f, 1f)) * (nominalRxHigh - nominalRxLow)).toLong())
@@ -745,12 +749,12 @@ private fun CalculatorContent(
             EditedField.PASSBAND, EditedField.SATELLITE -> CalculatorFrequencyAnchor.SATELLITE
         }
         val hz = if(anchor == CalculatorFrequencyAnchor.SATELLITE)
-            nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).roundToLong()
+            nominalTxAtPassbandPosition(passbandPosition)
         else when(lastEditedField) {
             EditedField.TX -> txFrequencyHz
             EditedField.RX -> rxFrequencyHz
             EditedField.PASSBAND, EditedField.SATELLITE ->
-                nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).roundToLong()
+                nominalTxAtPassbandPosition(passbandPosition)
         }
         onTuningChange(CalculatorTuning(transponder.uuid,anchor,hz,reference))
     }
@@ -914,10 +918,18 @@ private fun CalculatorContent(
                                     lastEditedField = EditedField.PASSBAND
                                 } else {
                                     when (lastEditedField) {
-                                        EditedField.TX -> passbandPosition = txPosition(txFrequencyHz)
+                                        EditedField.TX -> {
+                                            // Preserve an already exact nominal anchor instead of
+                                            // recovering it from rounded Doppler-corrected band edges.
+                                            if (txAtPassbandPosition(passbandPosition) != txFrequencyHz) {
+                                                passbandPosition = txPosition(txFrequencyHz)
+                                            }
+                                        }
                                         EditedField.RX -> {
                                             val txFromRx = uplinkFor(rxFrequencyHz)
-                                            if (txFromRx != null) passbandPosition = txPosition(txFromRx)
+                                            if (txFromRx != null && txAtPassbandPosition(passbandPosition) != txFromRx) {
+                                                passbandPosition = txPosition(txFromRx)
+                                            }
                                         }
                                         EditedField.PASSBAND, EditedField.SATELLITE -> Unit
                                     }
