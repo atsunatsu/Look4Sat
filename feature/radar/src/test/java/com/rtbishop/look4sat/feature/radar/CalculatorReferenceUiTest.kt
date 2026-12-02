@@ -139,8 +139,7 @@ class CalculatorReferenceUiTest {
 
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
         compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
-        compose.onNodeWithTag("calculatorSatelliteMode").assertIsSelected()
+        assertEquals(CalculatorFrequencyAnchor.SATELLITE, tunings.last().anchor)
         // Selecting SAT changes the anchor, not the readout. The preview starts on adjustment.
         assertCenter("calculatorTxFrequency", initial.txHz)
         assertCenter("calculatorRxFrequency", initial.rxHz)
@@ -150,7 +149,6 @@ class CalculatorReferenceUiTest {
         val first = CalculatorTuning(
             radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz + 1_000L, reference
         ).frequencies(radio, position.value, 2500)!!
-        compose.waitForIdle()
         assertCenter("calculatorTxFrequency", first.nominalTxHz)
         assertCenter("calculatorRxFrequency", nominalRxFor(first.nominalTxHz))
         assertEdge("calculatorTxLow", nominalTxLow)
@@ -171,7 +169,6 @@ class CalculatorReferenceUiTest {
         val second = CalculatorTuning(
             radio.uuid, CalculatorFrequencyAnchor.SATELLITE, secondNominalTx, reference
         ).frequencies(radio, position.value, 2500)!!
-        compose.waitForIdle()
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
         assertCenter("calculatorRxFrequency", nominalRxFor(second.nominalTxHz))
 
@@ -179,7 +176,7 @@ class CalculatorReferenceUiTest {
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
         assertCenter("calculatorRxFrequency", nominalRxFor(second.nominalTxHz))
         compose.mainClock.advanceTimeBy(250)
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeByFrame()
         assertCenter("calculatorTxFrequency", second.txHz)
         assertCenter("calculatorRxFrequency", second.rxHz)
         assertEdge("calculatorTxLow", groundTx.first)
@@ -218,7 +215,6 @@ class CalculatorReferenceUiTest {
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("calculatorTxSlider").performTouchInput { swipeRight() }
         compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
 
         val tuning = tunings.last()
         assertEquals(CalculatorFrequencyAnchor.SATELLITE, tuning.anchor)
