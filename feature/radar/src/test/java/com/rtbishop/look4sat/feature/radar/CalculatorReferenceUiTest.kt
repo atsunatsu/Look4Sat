@@ -159,9 +159,15 @@ class CalculatorReferenceUiTest {
 
         // A second adjustment restarts the 500 ms timer instead of allowing the first one to expire.
         compose.mainClock.advanceTimeBy(300)
-        compose.onAllNodesWithText("+").onFirst().performClick()
+        // Use the RX increment this time; an inverted transponder must move to the
+        // corresponding point in the opposite direction on the TX passband.
+        compose.onAllNodesWithText("+").onLast().performClick()
+        val secondNominalRx = nominalRxFor(first.nominalTxHz) + 1_000L
+        val secondNominalTx = TransponderMapper.mapDownlinkToUplink(
+            secondNominalRx - 2500L, calibrated
+        )!!
         val second = CalculatorTuning(
-            radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz + 2_000L, reference
+            radio.uuid, CalculatorFrequencyAnchor.SATELLITE, secondNominalTx, reference
         ).frequencies(radio, position.value, 2500)!!
         compose.waitForIdle()
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
