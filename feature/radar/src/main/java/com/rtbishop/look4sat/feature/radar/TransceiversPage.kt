@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -995,25 +996,71 @@ private fun CalculatorContent(
                                 color = MaterialTheme.colorScheme.onSurface
                             ),
                             modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
-                                .testTag("cwCalculatorOffsetInput"),
-                            decorationBox = { innerTextField ->
-                                if (offsetKHz.isEmpty()) {
-                                    BasicText(
-                                        text = "Offset (kHz)",
-                                        modifier = Modifier.fillMaxWidth(),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp),
-                                        style = LocalTextStyle.current.copy(
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center
+                                .testTag("cwCalculatorOffsetInput")
+                        )
+                        if (showStepSelector) {
+                            val increaseDescription = stringResource(R.string.cw_console_increase_offset)
+                            val decreaseDescription = stringResource(R.string.cw_console_decrease_offset)
+                            Column(
+                                modifier = Modifier.width(20.dp).fillMaxHeight(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                        .clickable(enabled = editingEnabled, role = Role.Button) {
+                                            val next = adjustCalculatorOffset(offsetKHz, increase = true)
+                                            if (next != offsetKHz) onOffsetChange(next)
+                                        }
+                                        .semantics { contentDescription = increaseDescription }
+                                        .testTag("cwCalculatorOffsetIncrease"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "▲",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                            alpha = if (editingEnabled) 1f else 0.38f
                                         )
                                     )
                                 }
-                                innerTextField()
+                                Box(
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                        .clickable(enabled = editingEnabled, role = Role.Button) {
+                                            val next = adjustCalculatorOffset(offsetKHz, increase = false)
+                                            if (next != offsetKHz) onOffsetChange(next)
+                                        }
+                                        .semantics { contentDescription = decreaseDescription }
+                                        .testTag("cwCalculatorOffsetDecrease"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "▼",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                            alpha = if (editingEnabled) 1f else 0.38f
+                                        )
+                                    )
+                                }
                             }
-                        )
-                        if (showStepSelector) {
+                        }
+                    }
+                    // Floating label cuts into the outline, so it never competes with
+                    // the editable value for horizontal space.
+                    Text(
+                        text = "Offset (kHz)",
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = 10.dp, y = (-8).dp)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 4.dp)
+                            .testTag("cwCalculatorOffsetLabel"),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (showStepSelector) {
                             val increaseDescription = stringResource(R.string.cw_console_increase_offset)
                             val decreaseDescription = stringResource(R.string.cw_console_decrease_offset)
                             Column(
