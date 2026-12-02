@@ -97,6 +97,7 @@ import com.rtbishop.look4sat.core.presentation.R
 import com.rtbishop.look4sat.core.presentation.infiniteMarquee
 import java.math.BigDecimal
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.math.roundToLong
 
@@ -483,7 +484,7 @@ private fun ExpandedRadioControl(
     }
 }
 
-private enum class EditedField { TX, PASSBAND, RX }
+private enum class EditedField { TX, PASSBAND, SATELLITE, RX }
 
 private const val MAX_CALCULATOR_OFFSET_KHZ = 10_000.0
 private const val CALCULATOR_FREQUENCY_STEP_HZ = 1_000L // Default: 1 kHz
@@ -531,12 +532,13 @@ internal fun DopplerFrequencyCalculator(
     reference: CalculatorReference? = null,
     frequencyStepHz: Long = CALCULATOR_FREQUENCY_STEP_HZ,
     onFrequencyStepChange: ((Long) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    satellitePreviewDelay: suspend (Long) -> Unit = { delay(it) }
 ) {
     val calibrated = remember(transponder, reference) { transponder.withCalculatorReference(reference) } ?: return
     CalculatorContent(calibrated, orbitalPos, offsetKHz, onOffsetChange, onFrequencyChange,
         onTuningChange, initialTxBaseHz, editingEnabled, displayNominalFrequencies, reference,
-        frequencyStepHz, onFrequencyStepChange, modifier)
+        frequencyStepHz, onFrequencyStepChange, modifier, satellitePreviewDelay)
 }
 
 @Composable
@@ -553,11 +555,23 @@ private fun CalculatorContent(
     reference: CalculatorReference?,
     frequencyStepHz: Long,
     onFrequencyStepChange: ((Long) -> Unit)?,
-    modifier: Modifier
+    modifier: Modifier,
+    satellitePreviewDelay: suspend (Long) -> Unit
 ) {
     if (orbitalPos == null || !DopplerFrequencyCalculator.isLinearTransponder(transponder)) return
 
     var lastEditedField by rememberSaveable(transponder.uuid, reference) { mutableStateOf(EditedField.TX) }
+    var satelliteReadoutVisible by remember(transponder.uuid, reference) { mutableStateOf(false) }
+    var satelliteReadoutRevision by remember(transponder.uuid, reference) { mutableStateOf(0) }
+    LaunchedEffect(lastEditedField, satelliteReadoutRevision) {
+        if (lastEditedField != EditedField.SATELLITE) {
+            satelliteReadoutVisible = false
+            satelliteReadoutRevision = 0
+        } else if (satelliteReadoutRevision > 0) {
+            satellitePreviewDelay(500L)
+            satelliteReadoutVisible = false
+        }
+    }
     var txFrequencyHz by rememberSaveable(transponder.uuid, reference) { mutableStateOf(0L) }
     var rxFrequencyHz by rememberSaveable(transponder.uuid, reference) { mutableStateOf(0L) }
     var passbandPosition by rememberSaveable(transponder.uuid, reference) { mutableStateOf(0.5f) }
@@ -600,10 +614,12 @@ private fun CalculatorContent(
     val rxRange = rxHigh - rxLow
     if (txRange <= 0L || rxRange <= 0L) return
 
-    fun txAtPassbandPosition(position: Float): Long {
-        val nominal = nominalTxLow + (position.coerceIn(0f, 1f) * nominalTxRange).toLong()
-        return orbitalPos.getUplinkFreq(nominal).coerceIn(txLow, txHigh)
-    }
+    // Use the same rounded satellite frequency for the UI, live radio pair and tuning anchor.
+    fun nominalTxAtPassbandPosition(position: Float): Long =
+        nominalTxLow + (position.coerceIn(0f, 1f).toDouble() * nominalTxRange).roundToLong()
+
+    fun txAtPassbandPosition(position: Float): Long =
+        orbitalPos.getUplinkFreq(nominalTxAtPassbandPosition(position)).coerceIn(txLow, txHigh)
 
     fun downlinkFor(txHz: Long): Long? =
         DopplerFrequencyCalculator.computeDownlinkFromUplinkWithOffset(
@@ -662,7 +678,7 @@ private fun CalculatorContent(
                     rxFrequencyHz = rxFrequencyHz.coerceIn(rxLow, rxHigh)
                     txFrequencyHz = uplinkFor(rxFrequencyHz) ?: txFrequencyHz.coerceIn(txLow, txHigh)
                 }
-                EditedField.PASSBAND -> {
+                EditedField.PASSBAND, EditedField.SATELLITE -> {
                     txFrequencyHz = txAtPassbandPosition(passbandPosition)
                     rxFrequencyHz = downlinkFor(txFrequencyHz) ?: rxFrequencyHz.coerceIn(rxLow, rxHigh)
                 }
@@ -670,8 +686,8 @@ private fun CalculatorContent(
         }
     }
 
-    // Endpoints and number readouts in the CW calculator are in the transponder-list
-    // frequency domain. Only txFrequencyHz/rxFrequencyHz above include live Doppler.
+    // CW always displays the transponder-list frequency domain. SAT mode uses that
+    // same domain only during its short adjustment preview; the live pair stays Doppler-corrected.
     val nominalRxLow = minOf(
         transponder.downlinkLow ?: return,
         transponder.downlinkHigh ?: return
@@ -680,23 +696,30 @@ private fun CalculatorContent(
         transponder.downlinkLow ?: return,
         transponder.downlinkHigh ?: return
     ) + offsetHz
-    val displayTxLow = if (displayNominalFrequencies) nominalTxLow else txLow
-    val displayTxHigh = if (displayNominalFrequencies) nominalTxLow + nominalTxRange else txHigh
-    val displayRxLow = if (displayNominalFrequencies) nominalRxLow else rxLow
-    val displayRxHigh = if (displayNominalFrequencies) nominalRxHigh else rxHigh
-    val txSliderValue = if (displayNominalFrequencies || lastEditedField == EditedField.PASSBAND) {
+    // SAT keeps the passband anchor in the satellite domain, but previews those
+    // frequencies only while the user is adjusting the slider or step buttons.
+    val useSatelliteDomainForControl = displayNominalFrequencies || lastEditedField == EditedField.SATELLITE
+    val showNominalFrequencies = displayNominalFrequencies ||
+        (lastEditedField == EditedField.SATELLITE && satelliteReadoutVisible)
+    val nominalTxDisplayHz = nominalTxAtPassbandPosition(passbandPosition)
+    val nominalRxDisplayHz = TransponderMapper.mapUplinkToDownlink(nominalTxDisplayHz, transponder)
+        ?.let { (it + offsetHz).coerceIn(nominalRxLow, nominalRxHigh) }
+        ?: (nominalRxLow + ((passbandPosition.coerceIn(0f, 1f)) * (nominalRxHigh - nominalRxLow)).toLong())
+    val controlTxHz = if (useSatelliteDomainForControl) nominalTxDisplayHz else txFrequencyHz
+    val controlRxHz = if (useSatelliteDomainForControl) nominalRxDisplayHz else rxFrequencyHz
+    val displayTxLow = if (showNominalFrequencies) nominalTxLow else txLow
+    val displayTxHigh = if (showNominalFrequencies) nominalTxLow + nominalTxRange else txHigh
+    val displayRxLow = if (showNominalFrequencies) nominalRxLow else rxLow
+    val displayRxHigh = if (showNominalFrequencies) nominalRxHigh else rxHigh
+    val txSliderValue = if (useSatelliteDomainForControl || lastEditedField == EditedField.PASSBAND) {
         passbandPosition
     } else {
         txPosition(txFrequencyHz)
     }
-    val nominalTxDisplayHz = nominalTxLow + (passbandPosition.coerceIn(0f, 1f).toDouble() * nominalTxRange).roundToLong()
-    val nominalRxDisplayHz = TransponderMapper.mapUplinkToDownlink(nominalTxDisplayHz, transponder)
-        ?.let { (it + offsetHz).coerceIn(nominalRxLow, nominalRxHigh) }
-        ?: (nominalRxLow + ((passbandPosition.coerceIn(0f, 1f)) * (nominalRxHigh - nominalRxLow)).toLong())
-    val displayTxHz = if (displayNominalFrequencies) nominalTxDisplayHz else txFrequencyHz
-    val displayRxHz = if (displayNominalFrequencies) nominalRxDisplayHz else rxFrequencyHz
-    val rxSliderValue = if (displayNominalFrequencies) {
-        ((displayRxHz - nominalRxLow).toFloat() / (nominalRxHigh - nominalRxLow).coerceAtLeast(1L)).coerceIn(0f, 1f)
+    val displayTxHz = if (showNominalFrequencies) nominalTxDisplayHz else txFrequencyHz
+    val displayRxHz = if (showNominalFrequencies) nominalRxDisplayHz else rxFrequencyHz
+    val rxSliderValue = if (useSatelliteDomainForControl) {
+        ((nominalRxDisplayHz - nominalRxLow).toFloat() / (nominalRxHigh - nominalRxLow).coerceAtLeast(1L)).coerceIn(0f, 1f)
     } else {
         ((rxFrequencyHz - rxLow).toFloat() / rxRange).coerceIn(0f, 1f)
     }
@@ -719,17 +742,20 @@ private fun CalculatorContent(
 
     fun publishTuning() {
         if(!editingEnabled)return
-        val anchor = if(displayNominalFrequencies) CalculatorFrequencyAnchor.SATELLITE else when(lastEditedField) {
+        val anchor = if (displayNominalFrequencies || lastEditedField == EditedField.SATELLITE)
+            CalculatorFrequencyAnchor.SATELLITE
+        else when (lastEditedField) {
             EditedField.TX -> CalculatorFrequencyAnchor.GROUND_TX
             EditedField.RX -> CalculatorFrequencyAnchor.GROUND_RX
-            EditedField.PASSBAND -> CalculatorFrequencyAnchor.SATELLITE
+            EditedField.PASSBAND, EditedField.SATELLITE -> CalculatorFrequencyAnchor.SATELLITE
         }
         val hz = if(anchor == CalculatorFrequencyAnchor.SATELLITE)
-            nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).toLong()
+            nominalTxAtPassbandPosition(passbandPosition)
         else when(lastEditedField) {
             EditedField.TX -> txFrequencyHz
             EditedField.RX -> rxFrequencyHz
-            EditedField.PASSBAND -> nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).toLong()
+            EditedField.PASSBAND, EditedField.SATELLITE ->
+                nominalTxAtPassbandPosition(passbandPosition)
         }
         onTuningChange(CalculatorTuning(transponder.uuid,anchor,hz,reference))
     }
@@ -798,6 +824,10 @@ private fun CalculatorContent(
             .toFloat().coerceIn(0f, 1f)
         txFrequencyHz = txAtPassbandPosition(passbandPosition)
         rxFrequencyHz = downlinkFor(txFrequencyHz) ?: rxFrequencyHz
+        if (!displayNominalFrequencies && lastEditedField == EditedField.SATELLITE) {
+            satelliteReadoutVisible = true
+            satelliteReadoutRevision += 1
+        }
         publishTuning()
     }
 
@@ -806,6 +836,10 @@ private fun CalculatorContent(
         val targetRxHz = newRxHz.coerceIn(nominalRxLow, nominalRxHigh)
         val targetTxHz = TransponderMapper.mapDownlinkToUplink(targetRxHz - offsetHz, transponder)
             ?.coerceIn(nominalTxLow, nominalTxLow + nominalTxRange) ?: return
+        if (!displayNominalFrequencies && lastEditedField == EditedField.SATELLITE) {
+            satelliteReadoutVisible = true
+            satelliteReadoutRevision += 1
+        }
         passbandPosition = ((targetTxHz - nominalTxLow).toDouble() / nominalTxRange.toDouble())
             .toFloat().coerceIn(0f, 1f)
         txFrequencyHz = txAtPassbandPosition(passbandPosition)
@@ -822,7 +856,7 @@ private fun CalculatorContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // 左半边: TX + RX 按钮
+                // TX/RX/SAT anchor buttons
                 Row(
                     modifier = Modifier.weight(if (showStepSelector) 1.25f else 1f),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -876,6 +910,45 @@ private fun CalculatorContent(
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
+                    if (!displayNominalFrequencies) {
+                        FilterChip(
+                            selected = lastEditedField == EditedField.SATELLITE,
+                            enabled = editingEnabled,
+                            onClick = {
+                                if (lastEditedField == EditedField.SATELLITE) {
+                                    lastEditedField = EditedField.PASSBAND
+                                } else {
+                                    when (lastEditedField) {
+                                        EditedField.TX -> {
+                                            // Preserve an already exact nominal anchor instead of
+                                            // recovering it from rounded Doppler-corrected band edges.
+                                            if (txAtPassbandPosition(passbandPosition) != txFrequencyHz) {
+                                                passbandPosition = txPosition(txFrequencyHz)
+                                            }
+                                        }
+                                        EditedField.RX -> {
+                                            val txFromRx = uplinkFor(rxFrequencyHz)
+                                            if (txFromRx != null && txAtPassbandPosition(passbandPosition) != txFromRx) {
+                                                passbandPosition = txPosition(txFromRx)
+                                            }
+                                        }
+                                        EditedField.PASSBAND, EditedField.SATELLITE -> Unit
+                                    }
+                                    lastEditedField = EditedField.SATELLITE
+                                    txFrequencyHz = txAtPassbandPosition(passbandPosition)
+                                    rxFrequencyHz = downlinkFor(txFrequencyHz) ?: rxFrequencyHz
+                                }
+                                satelliteReadoutRevision = 0
+                                satelliteReadoutVisible = false
+                                publishTuning()
+                            },
+                            label = {
+                                Text("SAT", fontSize = 13.sp, textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth())
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("calculatorSatelliteMode")
+                        )
+                    }
                 }
                 // Offset input, followed by the CW-only step selector.
                 Box(
@@ -1014,11 +1087,11 @@ private fun CalculatorContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(
                         onClick = {
-                            if (displayNominalFrequencies) updateNominalTx(displayTxHz - stepHz)
+                            if (useSatelliteDomainForControl) updateNominalTx(controlTxHz - stepHz)
                             else updateTx(txFrequencyHz - stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorTxDecrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("−", fontSize = 14.sp) }
@@ -1027,7 +1100,7 @@ private fun CalculatorContent(
                         value = txSliderValue,
                         enabled=editingEnabled,
                         onValueChange = { norm ->
-                            if (displayNominalFrequencies) {
+                            if (useSatelliteDomainForControl) {
                                 val rawHz = nominalTxLow + (nominalTxRange * norm.toDouble()).roundToLong()
                                 updateNominalTx(snapCalculatorFrequency(rawHz, stepHz))
                             } else {
@@ -1036,16 +1109,16 @@ private fun CalculatorContent(
                             }
                         },
                         valueRange = 0f..1f,
-                        modifier = Modifier.weight(1f).height(20.dp).padding(horizontal = 4.dp)
+                        modifier = Modifier.weight(1f).height(20.dp).padding(horizontal = 4.dp).testTag("calculatorTxSlider")
                     )
 
                     OutlinedButton(
                         onClick = {
-                            if (displayNominalFrequencies) updateNominalTx(displayTxHz + stepHz)
+                            if (useSatelliteDomainForControl) updateNominalTx(controlTxHz + stepHz)
                             else updateTx(txFrequencyHz + stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorTxIncrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("+", fontSize = 14.sp) }
@@ -1058,7 +1131,7 @@ private fun CalculatorContent(
                         text = String.format(Locale.ENGLISH, edgeFrequencyFormat, displayTxLow / 1_000_000.0),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).testTag("calculatorTxLow")
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1082,7 +1155,7 @@ private fun CalculatorContent(
                         text = String.format(Locale.ENGLISH, edgeFrequencyFormat, displayTxHigh / 1_000_000.0),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("calculatorTxHigh"),
                         textAlign = TextAlign.End
                     )
                 }
@@ -1098,11 +1171,11 @@ private fun CalculatorContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(
                         onClick = {
-                            if (displayNominalFrequencies) updateNominalRx(displayRxHz - stepHz)
+                            if (useSatelliteDomainForControl) updateNominalRx(controlRxHz - stepHz)
                             else updateRx(rxFrequencyHz - stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorRxDecrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("−", fontSize = 14.sp) }
@@ -1111,7 +1184,7 @@ private fun CalculatorContent(
                         value = rxSliderValue,
                         enabled=editingEnabled,
                         onValueChange = { norm ->
-                            if (displayNominalFrequencies) {
+                            if (useSatelliteDomainForControl) {
                                 val rawHz = nominalRxLow + ((nominalRxHigh - nominalRxLow) * norm.toDouble()).roundToLong()
                                 updateNominalRx(snapCalculatorFrequency(rawHz, stepHz))
                             } else {
@@ -1120,16 +1193,16 @@ private fun CalculatorContent(
                             }
                         },
                         valueRange = 0f..1f,
-                        modifier = Modifier.weight(1f).height(20.dp).padding(horizontal = 4.dp)
+                        modifier = Modifier.weight(1f).height(20.dp).padding(horizontal = 4.dp).testTag("calculatorRxSlider")
                     )
 
                     OutlinedButton(
                         onClick = {
-                            if (displayNominalFrequencies) updateNominalRx(displayRxHz + stepHz)
+                            if (useSatelliteDomainForControl) updateNominalRx(controlRxHz + stepHz)
                             else updateRx(rxFrequencyHz + stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorRxIncrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("+", fontSize = 14.sp) }
@@ -1142,7 +1215,7 @@ private fun CalculatorContent(
                         text = String.format(Locale.ENGLISH, edgeFrequencyFormat, displayRxLow / 1_000_000.0),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).testTag("calculatorRxLow")
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1166,7 +1239,7 @@ private fun CalculatorContent(
                         text = String.format(Locale.ENGLISH, edgeFrequencyFormat, displayRxHigh / 1_000_000.0),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).testTag("calculatorRxHigh"),
                         textAlign = TextAlign.End
                     )
                 }
