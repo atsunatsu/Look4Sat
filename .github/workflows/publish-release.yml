@@ -389,15 +389,17 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.22.7
-          - Show per-QSO Wavelog upload validation reasons and recorded own grids.
-          - Preserve multiple server errors and provide scrollable, copyable upload diagnostics.
-          - Avoid marking ambiguous or unverified upload results as successful.
+          ## v4.4.8-ba7opf.22.8
+          - Add SAT mode to the linear satellite calculator to track one selected point across the transponder passband in satellite-frequency space.
+          - During adjustment, TX/RX center frequencies and both passband edges temporarily show nominal satellite frequencies, then return to Doppler-corrected ground frequencies 500 ms after the last adjustment.
+          - Keep the actual TX/RX frequencies used for radio tuning Doppler-corrected throughout.
+          - Verification: Release unit tests passed (excluding the known CI-timeout RadioConfigurationSaveTest); APK signature, version code, and armeabi-v7a/arm64-v8a ABI checks passed.
 
-          ## v4.4.8-ba7opf.22.7
-          - 显示 Wavelog 被跳过的通联及其本台网格、具体校验原因。
-          - 保留多条服务器错误信息，支持滚动查看和复制上传诊断。
-          - 避免将无法确认或存在歧义的上传结果标记为成功。
+          ## v4.4.8-ba7opf.22.8
+          - 在线性卫星计算器中新增 SAT 模式，以星上频率追踪转发器通带中的一个选定位置。
+          - 调节期间，TX/RX 中心频率及通带上下限临时显示星上标称频率；最后一次调节 500 ms 后恢复显示带多普勒修正的地面频率。
+          - 实际用于电台调谐的 TX/RX 频率始终保持多普勒修正。
+          - 验证：发布单元测试通过（排除已知在 CI 中超时的 RadioConfigurationSaveTest）；APK 签名、版本代码以及 armeabi-v7a/arm64-v8a ABI 检查通过。
           RELEASE_NOTES
           )"
           fi
