@@ -86,7 +86,6 @@ class CalculatorReferenceUiTest {
         val position = mutableStateOf(OrbitalPos(distanceRate = 7.0))
         val tunings = mutableListOf<CalculatorTuning>()
         var pair = 0L to 0L
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             MainTheme(isDarkTheme = false) {
                 DopplerFrequencyCalculator(
@@ -101,6 +100,7 @@ class CalculatorReferenceUiTest {
             }
         }
         compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
 
         val calibrated = radio.withCalculatorReference(reference)!!
         val initial = CalculatorTuning(
@@ -196,7 +196,6 @@ class CalculatorReferenceUiTest {
         val calibrated = radio.withCalculatorReference(reference)!!
         fun nominalRxFor(txHz: Long) =
             (TransponderMapper.mapUplinkToDownlink(txHz, calibrated) ?: error("Invalid transponder mapping")) + 2500L
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             MainTheme(isDarkTheme = false) {
                 DopplerFrequencyCalculator(
@@ -210,6 +209,7 @@ class CalculatorReferenceUiTest {
             }
         }
         compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
         compose.onNodeWithTag("calculatorTxSlider").performTouchInput { swipeRight() }
         compose.waitForIdle()
