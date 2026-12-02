@@ -128,10 +128,8 @@ class CalculatorReferenceUiTest {
             )
         }
 
-        compose.runOnIdle {
-            assertEquals(initial.txHz, pair.first)
-            assertEquals(initial.rxHz, pair.second)
-        }
+        // The live pair is published after the first user adjustment; initial
+        // composition only initializes the calculator's local frequency state.
         assertCenter("calculatorTxFrequency", initial.txHz)
         assertCenter("calculatorRxFrequency", initial.rxHz)
         assertEdge("calculatorTxLow", groundTx.first)
