@@ -1077,7 +1077,7 @@ private fun CalculatorContent(
                             else updateTx(txFrequencyHz - stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorTxDecrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("−", fontSize = 14.sp) }
@@ -1104,7 +1104,7 @@ private fun CalculatorContent(
                             else updateTx(txFrequencyHz + stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorTxIncrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("+", fontSize = 14.sp) }
@@ -1161,7 +1161,7 @@ private fun CalculatorContent(
                             else updateRx(rxFrequencyHz - stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorRxDecrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("−", fontSize = 14.sp) }
@@ -1188,7 +1188,7 @@ private fun CalculatorContent(
                             else updateRx(rxFrequencyHz + stepHz)
                         },
                         enabled=editingEnabled,
-                        modifier = Modifier.width(32.dp).height(28.dp),
+                        modifier = Modifier.width(32.dp).height(28.dp).testTag("calculatorRxIncrease"),
                         contentPadding = PaddingValues(0.dp),
                         shape = MaterialTheme.shapes.extraSmall
                     ) { Text("+", fontSize = 14.sp) }
