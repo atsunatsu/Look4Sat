@@ -1007,51 +1007,51 @@ private fun CalculatorContent(
                                     Box(modifier = Modifier.weight(1f)) {
                                         innerTextField()
                                     }
-                                if (showStepSelector) {
-                                    val increaseDescription = stringResource(R.string.cw_console_increase_offset)
-                                    val decreaseDescription = stringResource(R.string.cw_console_decrease_offset)
-                                    Column(
-                                        modifier = Modifier.width(20.dp).height(36.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.weight(1f).fillMaxWidth()
-                                                .clickable(enabled = editingEnabled, role = Role.Button) {
-                                                    val next = adjustCalculatorOffset(offsetKHz, increase = true)
-                                                    if (next != offsetKHz) onOffsetChange(next)
-                                                }
-                                                .semantics { contentDescription = increaseDescription }
-                                                .testTag("cwCalculatorOffsetIncrease"),
-                                            contentAlignment = Alignment.Center
+                                    if (showStepSelector) {
+                                        val increaseDescription = stringResource(R.string.cw_console_increase_offset)
+                                        val decreaseDescription = stringResource(R.string.cw_console_decrease_offset)
+                                        Column(
+                                            modifier = Modifier.width(20.dp).height(36.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
-                                            Text(
-                                                "▲",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                    alpha = if (editingEnabled) 1f else 0.38f
+                                            Box(
+                                                modifier = Modifier.weight(1f).fillMaxWidth()
+                                                    .clickable(enabled = editingEnabled, role = Role.Button) {
+                                                        val next = adjustCalculatorOffset(offsetKHz, increase = true)
+                                                        if (next != offsetKHz) onOffsetChange(next)
+                                                    }
+                                                    .semantics { contentDescription = increaseDescription }
+                                                    .testTag("cwCalculatorOffsetIncrease"),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    "▲",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                        alpha = if (editingEnabled) 1f else 0.38f
+                                                    )
                                                 )
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier.weight(1f).fillMaxWidth()
-                                                .clickable(enabled = editingEnabled, role = Role.Button) {
-                                                    val next = adjustCalculatorOffset(offsetKHz, increase = false)
-                                                    if (next != offsetKHz) onOffsetChange(next)
-                                                }
-                                                .semantics { contentDescription = decreaseDescription }
-                                                .testTag("cwCalculatorOffsetDecrease"),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                "▼",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                    alpha = if (editingEnabled) 1f else 0.38f
+                                            }
+                                            Box(
+                                                modifier = Modifier.weight(1f).fillMaxWidth()
+                                                    .clickable(enabled = editingEnabled, role = Role.Button) {
+                                                        val next = adjustCalculatorOffset(offsetKHz, increase = false)
+                                                        if (next != offsetKHz) onOffsetChange(next)
+                                                    }
+                                                    .semantics { contentDescription = decreaseDescription }
+                                                    .testTag("cwCalculatorOffsetDecrease"),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    "▼",
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                        alpha = if (editingEnabled) 1f else 0.38f
+                                                    )
                                                 )
-                                            )
+                                            }
                                         }
                                     }
-                                }
                                 }
                             },
                             enabled = editingEnabled,
