@@ -850,7 +850,7 @@ private fun CalculatorContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // 左半边: TX + RX 按钮
+                // TX/RX/SAT anchor buttons
                 Row(
                     modifier = Modifier.weight(if (showStepSelector) 1.25f else 1f),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -907,31 +907,31 @@ private fun CalculatorContent(
                     if (!displayNominalFrequencies) {
                         FilterChip(
                             selected = lastEditedField == EditedField.SATELLITE,
-                        enabled = editingEnabled,
-                        onClick = {
-                            if (lastEditedField == EditedField.SATELLITE) {
-                                lastEditedField = EditedField.PASSBAND
-                            } else {
-                                when (lastEditedField) {
-                                    EditedField.TX -> passbandPosition = txPosition(txFrequencyHz)
-                                    EditedField.RX -> {
-                                        val txFromRx = uplinkFor(rxFrequencyHz)
-                                        if (txFromRx != null) passbandPosition = txPosition(txFromRx)
+                            enabled = editingEnabled,
+                            onClick = {
+                                if (lastEditedField == EditedField.SATELLITE) {
+                                    lastEditedField = EditedField.PASSBAND
+                                } else {
+                                    when (lastEditedField) {
+                                        EditedField.TX -> passbandPosition = txPosition(txFrequencyHz)
+                                        EditedField.RX -> {
+                                            val txFromRx = uplinkFor(rxFrequencyHz)
+                                            if (txFromRx != null) passbandPosition = txPosition(txFromRx)
+                                        }
+                                        EditedField.PASSBAND, EditedField.SATELLITE -> Unit
                                     }
-                                    EditedField.PASSBAND, EditedField.SATELLITE -> Unit
+                                    lastEditedField = EditedField.SATELLITE
+                                    txFrequencyHz = txAtPassbandPosition(passbandPosition)
+                                    rxFrequencyHz = downlinkFor(txFrequencyHz) ?: rxFrequencyHz
                                 }
-                                lastEditedField = EditedField.SATELLITE
-                                txFrequencyHz = txAtPassbandPosition(passbandPosition)
-                                rxFrequencyHz = downlinkFor(txFrequencyHz) ?: rxFrequencyHz
-                            }
-                            satelliteReadoutRevision = 0
-                            satelliteReadoutVisible = false
-                            publishTuning()
-                        },
-                        label = {
-                            Text("SAT", fontSize = 13.sp, textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth())
-                        },
+                                satelliteReadoutRevision = 0
+                                satelliteReadoutVisible = false
+                                publishTuning()
+                            },
+                            label = {
+                                Text("SAT", fontSize = 13.sp, textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth())
+                            },
                             modifier = Modifier.weight(1f).fillMaxHeight().testTag("calculatorSatelliteMode")
                         )
                     }
