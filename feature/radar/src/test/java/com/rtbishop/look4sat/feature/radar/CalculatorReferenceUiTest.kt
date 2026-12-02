@@ -169,7 +169,7 @@ class CalculatorReferenceUiTest {
 
         compose.mainClock.advanceTimeBy(300)
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
-        assertCenter("calculatorRxFrequency", second.nominalRxHz)
+        assertCenter("calculatorRxFrequency", nominalRxFor(second.nominalTxHz))
         compose.mainClock.advanceTimeBy(250)
         compose.waitForIdle()
         assertCenter("calculatorTxFrequency", second.txHz)
@@ -189,6 +189,9 @@ class CalculatorReferenceUiTest {
         val reference = CalculatorReference(145962000, 435057000, 2500)
         val position = mutableStateOf(OrbitalPos(distanceRate = 7.0))
         val tunings = mutableListOf<CalculatorTuning>()
+        val calibrated = radio.withCalculatorReference(reference)!!
+        fun nominalRxFor(txHz: Long) =
+            (TransponderMapper.mapUplinkToDownlink(txHz, calibrated) ?: error("Invalid transponder mapping")) + 2500L
         compose.mainClock.autoAdvance = false
         compose.setContent {
             MainTheme(isDarkTheme = false) {
