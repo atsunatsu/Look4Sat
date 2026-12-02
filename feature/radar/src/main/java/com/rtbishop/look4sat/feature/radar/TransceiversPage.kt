@@ -682,8 +682,8 @@ private fun CalculatorContent(
         }
     }
 
-    // Endpoints and number readouts in the CW calculator are in the transponder-list
-    // frequency domain. Only txFrequencyHz/rxFrequencyHz above include live Doppler.
+    // CW always displays the transponder-list frequency domain. SAT mode uses that
+    // same domain only during its short adjustment preview; the live pair stays Doppler-corrected.
     val nominalRxLow = minOf(
         transponder.downlinkLow ?: return,
         transponder.downlinkHigh ?: return
@@ -751,7 +751,7 @@ private fun CalculatorContent(
             EditedField.TX -> txFrequencyHz
             EditedField.RX -> rxFrequencyHz
             EditedField.PASSBAND, EditedField.SATELLITE ->
-                nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).toLong()
+                nominalTxLow + (passbandPosition.coerceIn(0f,1f)*nominalTxRange).roundToLong()
         }
         onTuningChange(CalculatorTuning(transponder.uuid,anchor,hz,reference))
     }
