@@ -145,7 +145,7 @@ class CalculatorReferenceUiTest {
         assertCenter("calculatorTxFrequency", initial.txHz)
         assertCenter("calculatorRxFrequency", initial.rxHz)
 
-        compose.onAllNodesWithText("+").onFirst().performClick()
+        compose.onNodeWithTag("calculatorTxIncrease").performClick()
         val first = CalculatorTuning(
             radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz + 1_000L, reference
         ).frequencies(radio, position.value, 2500)!!
@@ -161,7 +161,7 @@ class CalculatorReferenceUiTest {
         compose.mainClock.advanceTimeBy(300)
         // Use the RX increment this time; an inverted transponder must move to the
         // corresponding point in the opposite direction on the TX passband.
-        compose.onAllNodesWithText("+").onLast().performClick()
+        compose.onNodeWithTag("calculatorRxIncrease").performClick()
         val secondNominalRx = nominalRxFor(first.nominalTxHz) + 1_000L
         val secondNominalTx = TransponderMapper.mapDownlinkToUplink(
             secondNominalRx - 2500L, calibrated
