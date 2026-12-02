@@ -28,6 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -54,6 +56,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -542,6 +546,21 @@ internal fun DopplerFrequencyCalculator(
 }
 
 @Composable
+private fun CalculatorAnchorLabel(label: String) {
+    BasicText(
+        text = label,
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
+        style = LocalTextStyle.current.copy(
+            color = LocalContentColor.current,
+            textAlign = TextAlign.Center
+        )
+    )
+}
+
+@Composable
 private fun CalculatorContent(
     transponder: SatRadio,
     orbitalPos: OrbitalPos?,
@@ -882,9 +901,7 @@ private fun CalculatorContent(
                             publishTuning()
                         },
                         label = {
-                            Text("TX", fontSize = 13.sp, textAlign = TextAlign.Center,
-                                maxLines = 1, softWrap = false,
-                                modifier = Modifier.fillMaxWidth())
+                            CalculatorAnchorLabel("TX")
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
@@ -909,9 +926,7 @@ private fun CalculatorContent(
                             publishTuning()
                         },
                         label = {
-                            Text("RX", fontSize = 13.sp, textAlign = TextAlign.Center,
-                                maxLines = 1, softWrap = false,
-                                modifier = Modifier.fillMaxWidth())
+                            CalculatorAnchorLabel("RX")
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
@@ -948,11 +963,9 @@ private fun CalculatorContent(
                                 publishTuning()
                             },
                             label = {
-                                Text("SAT", fontSize = 13.sp, textAlign = TextAlign.Center,
-                                    maxLines = 1, softWrap = false,
-                                    modifier = Modifier.fillMaxWidth())
+                                CalculatorAnchorLabel("SAT")
                             },
-                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("calculatorSatelliteMode")
+                            modifier = Modifier.weight(1.15f).fillMaxHeight().testTag("calculatorSatelliteMode")
                         )
                     }
                 }
@@ -985,14 +998,16 @@ private fun CalculatorContent(
                                 .testTag("cwCalculatorOffsetInput"),
                             decorationBox = { innerTextField ->
                                 if (offsetKHz.isEmpty()) {
-                                    Text(
+                                    BasicText(
                                         text = "Offset (kHz)",
                                         modifier = Modifier.fillMaxWidth(),
                                         maxLines = 1,
                                         softWrap = false,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
+                                        autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp),
+                                        style = LocalTextStyle.current.copy(
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
                                     )
                                 }
                                 innerTextField()

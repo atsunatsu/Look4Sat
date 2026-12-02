@@ -73,7 +73,10 @@ class CalculatorReferenceUiTest {
                 }
             val layout = layouts.single()
             assertEquals("$label must stay on one line", 1, layout.lineCount)
-            assertFalse("$label must not be clipped", layout.hasVisualOverflow)
+            assertFalse(
+                "$label must not be clipped (size=${layout.size}, font=${layout.layoutInput.style.fontSize})",
+                layout.hasVisualOverflow
+            )
         }
     }
 
