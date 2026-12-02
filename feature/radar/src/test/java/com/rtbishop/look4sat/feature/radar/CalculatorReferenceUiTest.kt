@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
@@ -78,6 +80,38 @@ class CalculatorReferenceUiTest {
                 layout.hasVisualOverflow
             )
         }
+    }
+
+    @Test fun offsetLabelStaysInUpperLeftCutoutWhenEmptyAndEdited() {
+        val offset = mutableStateOf("")
+        compose.setContent {
+            MainTheme(isDarkTheme = false) {
+                DopplerFrequencyCalculator(
+                    radio,
+                    OrbitalPos(),
+                    offsetKHz = offset.value,
+                    onOffsetChange = { offset.value = it },
+                    modifier = Modifier.width(288.dp)
+                )
+            }
+        }
+        val input = compose.onNodeWithTag("cwCalculatorOffsetInput", useUnmergedTree = true)
+        val label = compose.onNodeWithTag("cwCalculatorOffsetLabel", useUnmergedTree = true)
+        fun assertCutoutPosition() {
+            val fieldBounds = input.fetchSemanticsNode().boundsInRoot
+            val labelBounds = label.fetchSemanticsNode().boundsInRoot
+            assertTrue("Offset label must be near the top border",
+                labelBounds.center.y <= fieldBounds.top + fieldBounds.height / 4f)
+            assertTrue("Offset label must start on the left",
+                labelBounds.left < fieldBounds.center.x)
+        }
+        assertCutoutPosition()
+        input.performTextInput("2.5")
+        compose.runOnIdle { assertEquals("2.5", offset.value) }
+        assertCutoutPosition()
+        input.performTextClearance()
+        compose.runOnIdle { assertEquals("", offset.value) }
+        assertCutoutPosition()
     }
 
     private fun exercise(nominal: Boolean) {
@@ -337,15 +371,15 @@ class CalculatorReferenceUiTest {
                 )
             }
         }
-        compose.onNodeWithTag("cwCalculatorOffsetInput").assertTextEquals("2.5")
+        compose.onNodeWithTag("cwCalculatorOffsetInput").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("2.5")))
         compose.onNodeWithTag("cwCalculatorOffsetIncrease").performClick()
-        compose.onNodeWithTag("cwCalculatorOffsetInput").assertTextEquals("2.6")
+        compose.onNodeWithTag("cwCalculatorOffsetInput").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("2.6")))
         compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals("435.0571")
         compose.waitUntil(timeoutMillis = 3_000) { pair.value.second == 435057100L }
         compose.runOnIdle { assertEquals(435057100L, pair.value.second) }
 
         compose.onNodeWithTag("cwCalculatorOffsetDecrease").performClick()
-        compose.onNodeWithTag("cwCalculatorOffsetInput").assertTextEquals("2.5")
+        compose.onNodeWithTag("cwCalculatorOffsetInput").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("2.5")))
         compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals("435.0570")
         compose.waitUntil(timeoutMillis = 3_000) { pair.value.second == 435057000L }
     }
