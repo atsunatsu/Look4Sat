@@ -138,12 +138,15 @@ class CalculatorReferenceUiTest {
         assertEdge("calculatorRxHigh", groundRx.last)
 
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
         compose.onNodeWithTag("calculatorSatelliteMode").assertIsSelected()
         // Selecting SAT changes the anchor, not the readout. The preview starts on adjustment.
         assertCenter("calculatorTxFrequency", initial.txHz)
         assertCenter("calculatorRxFrequency", initial.rxHz)
 
         compose.onNodeWithTag("calculatorTxIncrease").performClick()
+        compose.mainClock.advanceTimeByFrame()
         val first = CalculatorTuning(
             radio.uuid, CalculatorFrequencyAnchor.SATELLITE, reference.txHz + 1_000L, reference
         ).frequencies(radio, position.value, 2500)!!
@@ -160,6 +163,7 @@ class CalculatorReferenceUiTest {
         // Use the RX increment this time; an inverted transponder must move to the
         // corresponding point in the opposite direction on the TX passband.
         compose.onNodeWithTag("calculatorRxIncrease").performClick()
+        compose.mainClock.advanceTimeByFrame()
         val secondNominalRx = nominalRxFor(first.nominalTxHz) + 1_000L
         val secondNominalTx = TransponderMapper.mapDownlinkToUplink(
             secondNominalRx - 2500L, calibrated
@@ -211,7 +215,9 @@ class CalculatorReferenceUiTest {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("calculatorSatelliteMode").performClick()
+        compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("calculatorTxSlider").performTouchInput { swipeRight() }
+        compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
 
         val tuning = tunings.last()
