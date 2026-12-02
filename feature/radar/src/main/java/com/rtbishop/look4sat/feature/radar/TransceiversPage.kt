@@ -904,10 +904,9 @@ private fun CalculatorContent(
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
-                }
-                if (!displayNominalFrequencies) {
-                    FilterChip(
-                        selected = lastEditedField == EditedField.SATELLITE,
+                    if (!displayNominalFrequencies) {
+                        FilterChip(
+                            selected = lastEditedField == EditedField.SATELLITE,
                         enabled = editingEnabled,
                         onClick = {
                             if (lastEditedField == EditedField.SATELLITE) {
@@ -933,8 +932,9 @@ private fun CalculatorContent(
                             Text("SAT", fontSize = 13.sp, textAlign = TextAlign.Center,
                                 modifier = Modifier.fillMaxWidth())
                         },
-                        modifier = Modifier.weight(1f).fillMaxHeight().testTag("calculatorSatelliteMode")
-                    )
+                            modifier = Modifier.weight(1f).fillMaxHeight().testTag("calculatorSatelliteMode")
+                        )
+                    }
                 }
                 // Offset input, followed by the CW-only step selector.
                 Box(
