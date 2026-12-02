@@ -1061,53 +1061,6 @@ private fun CalculatorContent(
                     )
                 }
                 if (showStepSelector) {
-                            val increaseDescription = stringResource(R.string.cw_console_increase_offset)
-                            val decreaseDescription = stringResource(R.string.cw_console_decrease_offset)
-                            Column(
-                                modifier = Modifier.width(20.dp).fillMaxHeight(),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Box(
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
-                                        .clickable(enabled = editingEnabled, role = Role.Button) {
-                                            val next = adjustCalculatorOffset(offsetKHz, increase = true)
-                                            if (next != offsetKHz) onOffsetChange(next)
-                                        }
-                                        .semantics { contentDescription = increaseDescription }
-                                        .testTag("cwCalculatorOffsetIncrease"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "▲",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                            alpha = if (editingEnabled) 1f else 0.38f
-                                        )
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier.weight(1f).fillMaxWidth()
-                                        .clickable(enabled = editingEnabled, role = Role.Button) {
-                                            val next = adjustCalculatorOffset(offsetKHz, increase = false)
-                                            if (next != offsetKHz) onOffsetChange(next)
-                                        }
-                                        .semantics { contentDescription = decreaseDescription }
-                                        .testTag("cwCalculatorOffsetDecrease"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "▼",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                            alpha = if (editingEnabled) 1f else 0.38f
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                if (showStepSelector) {
                     var stepMenuExpanded by remember { mutableStateOf(false) }
                     val stepLabel = CW_CALCULATOR_FREQUENCY_STEPS
                         .firstOrNull { it.first == stepHz }?.second ?: "1k"
