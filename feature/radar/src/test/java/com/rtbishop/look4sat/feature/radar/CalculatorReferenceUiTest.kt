@@ -11,6 +11,7 @@ import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
 import com.rtbishop.look4sat.core.domain.utility.CalculatorReference
 import com.rtbishop.look4sat.core.domain.utility.CalculatorTuning
 import com.rtbishop.look4sat.core.domain.utility.DopplerFrequencyCalculator
+import com.rtbishop.look4sat.core.domain.utility.TransponderMapper
 import com.rtbishop.look4sat.core.domain.utility.frequencies
 import com.rtbishop.look4sat.core.domain.utility.withCalculatorReference
 import com.rtbishop.look4sat.core.presentation.MainTheme
@@ -109,6 +110,8 @@ class CalculatorReferenceUiTest {
         val nominalTxHigh = calibrated.uplinkHigh!!
         val nominalRxLow = minOf(calibrated.downlinkLow!!, calibrated.downlinkHigh!!) + 2500L
         val nominalRxHigh = maxOf(calibrated.downlinkLow!!, calibrated.downlinkHigh!!) + 2500L
+        fun nominalRxFor(txHz: Long) =
+            (TransponderMapper.mapUplinkToDownlink(txHz, calibrated) ?: error("Invalid transponder mapping")) + 2500L
         val groundTx = DopplerFrequencyCalculator.groundUplinkRange(calibrated, position.value)!!
         val groundRx = DopplerFrequencyCalculator.groundDownlinkRangeWithOffset(
             calibrated, position.value, 2500
@@ -148,7 +151,7 @@ class CalculatorReferenceUiTest {
         ).frequencies(radio, position.value, 2500)!!
         compose.waitForIdle()
         assertCenter("calculatorTxFrequency", first.nominalTxHz)
-        assertCenter("calculatorRxFrequency", first.nominalRxHz)
+        assertCenter("calculatorRxFrequency", nominalRxFor(first.nominalTxHz))
         assertEdge("calculatorTxLow", nominalTxLow)
         assertEdge("calculatorTxHigh", nominalTxHigh)
         assertEdge("calculatorRxLow", nominalRxLow)
@@ -162,7 +165,7 @@ class CalculatorReferenceUiTest {
         ).frequencies(radio, position.value, 2500)!!
         compose.waitForIdle()
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
-        assertCenter("calculatorRxFrequency", second.nominalRxHz)
+        assertCenter("calculatorRxFrequency", nominalRxFor(second.nominalTxHz))
 
         compose.mainClock.advanceTimeBy(300)
         assertCenter("calculatorTxFrequency", second.nominalTxHz)
@@ -212,7 +215,11 @@ class CalculatorReferenceUiTest {
             String.format(java.util.Locale.ENGLISH, "%.6f", expected.nominalTxHz / 1_000_000.0)
         )
         compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals(
-            String.format(java.util.Locale.ENGLISH, "%.6f", expected.nominalRxHz / 1_000_000.0)
+            String.format(
+                java.util.Locale.ENGLISH,
+                "%.6f",
+                nominalRxFor(expected.nominalTxHz) / 1_000_000.0
+            )
         )
     }
 
