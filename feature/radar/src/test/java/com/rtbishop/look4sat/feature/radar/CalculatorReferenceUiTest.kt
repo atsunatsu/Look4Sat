@@ -6,6 +6,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
@@ -119,9 +120,11 @@ class CalculatorReferenceUiTest {
         )!!
 
         fun assertCenter(tag: String, hz: Long) {
-            compose.onNodeWithTag(tag).assertTextEquals(
-                String.format(java.util.Locale.ENGLISH, "%.6f", hz / 1_000_000.0)
-            )
+            val expected = String.format(java.util.Locale.ENGLISH, "%.6f", hz / 1_000_000.0)
+            val actual = compose.onNodeWithTag(tag).fetchSemanticsNode()
+                .config[SemanticsProperties.Text].joinToString("") { it.text }
+            println("SAT_CENTER $tag expected=$expected actual=$actual")
+            assertEquals(expected, actual)
         }
         fun assertEdge(tag: String, hz: Long) {
             compose.onNodeWithTag(tag).assertTextEquals(
@@ -222,9 +225,13 @@ class CalculatorReferenceUiTest {
         assertEquals(CalculatorFrequencyAnchor.SATELLITE, tuning.anchor)
         assertTrue(tuning.frequencyHz != reference.txHz)
         val expected = tuning.frequencies(radio, position.value, 2500)!!
-        compose.onNodeWithTag("calculatorTxFrequency").assertTextEquals(
-            String.format(java.util.Locale.ENGLISH, "%.6f", expected.nominalTxHz / 1_000_000.0)
+        val expectedTxText = String.format(
+            java.util.Locale.ENGLISH, "%.6f", expected.nominalTxHz / 1_000_000.0
         )
+        val actualTxText = compose.onNodeWithTag("calculatorTxFrequency").fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString("") { it.text }
+        println("SAT_SLIDER_TX expected=$expectedTxText actual=$actualTxText")
+        assertEquals(expectedTxText, actualTxText)
         compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals(
             String.format(
                 java.util.Locale.ENGLISH,
