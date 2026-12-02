@@ -856,9 +856,12 @@ private fun CalculatorContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // TX/RX/SAT anchor buttons
+                // The tracking calculator has three chips; give them more room
+                // while keeping the Offset field on the same row.
                 Row(
-                    modifier = Modifier.weight(if (showStepSelector) 1.25f else 1f),
+                    modifier = Modifier.weight(
+                        if (showStepSelector) 1.25f else if (!displayNominalFrequencies) 1.65f else 1f
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -880,6 +883,7 @@ private fun CalculatorContent(
                         },
                         label = {
                             Text("TX", fontSize = 13.sp, textAlign = TextAlign.Center,
+                                maxLines = 1, softWrap = false,
                                 modifier = Modifier.fillMaxWidth())
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
@@ -906,6 +910,7 @@ private fun CalculatorContent(
                         },
                         label = {
                             Text("RX", fontSize = 13.sp, textAlign = TextAlign.Center,
+                                maxLines = 1, softWrap = false,
                                 modifier = Modifier.fillMaxWidth())
                         },
                         modifier = Modifier.weight(1f).fillMaxHeight()
@@ -944,6 +949,7 @@ private fun CalculatorContent(
                             },
                             label = {
                                 Text("SAT", fontSize = 13.sp, textAlign = TextAlign.Center,
+                                    maxLines = 1, softWrap = false,
                                     modifier = Modifier.fillMaxWidth())
                             },
                             modifier = Modifier.weight(1f).fillMaxHeight().testTag("calculatorSatelliteMode")
@@ -982,6 +988,8 @@ private fun CalculatorContent(
                                     Text(
                                         text = "Offset (kHz)",
                                         modifier = Modifier.fillMaxWidth(),
+                                        maxLines = 1,
+                                        softWrap = false,
                                         fontSize = 14.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center

@@ -1,8 +1,12 @@
 package com.rtbishop.look4sat.feature.radar
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
@@ -47,6 +51,29 @@ class CalculatorReferenceUiTest {
         fun advanceBy(millis: Long) {
             scheduler.advanceTimeBy(millis)
             scheduler.runCurrent()
+        }
+    }
+
+    @Test fun trackingCalculatorKeepsAnchorAndOffsetLabelsOnOneLineAtNarrowWidth() {
+        compose.setContent {
+            MainTheme(isDarkTheme = false) {
+                DopplerFrequencyCalculator(
+                    radio,
+                    OrbitalPos(),
+                    modifier = Modifier.width(288.dp)
+                )
+            }
+        }
+
+        for (label in listOf("TX", "RX", "SAT", "Offset (kHz)")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(label, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                    assertTrue(action(layouts))
+                }
+            val layout = layouts.single()
+            assertEquals("$label must stay on one line", 1, layout.lineCount)
+            assertFalse("$label must not be clipped", layout.hasVisualOverflow)
         }
     }
 
