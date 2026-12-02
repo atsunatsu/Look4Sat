@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.AnnotatedString
 import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.utility.CalculatorFrequencyAnchor
@@ -369,15 +371,15 @@ class CalculatorReferenceUiTest {
                 )
             }
         }
-        compose.onNodeWithTag("cwCalculatorOffsetInput").assertTextEquals("2.5")
+        compose.onNodeWithTag("cwCalculatorOffsetInput").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("2.5")))
         compose.onNodeWithTag("cwCalculatorOffsetIncrease").performClick()
-        compose.onNodeWithTag("cwCalculatorOffsetInput").assertTextEquals("2.6")
+        compose.onNodeWithTag("cwCalculatorOffsetInput").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("2.6")))
         compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals("435.0571")
         compose.waitUntil(timeoutMillis = 3_000) { pair.value.second == 435057100L }
         compose.runOnIdle { assertEquals(435057100L, pair.value.second) }
 
         compose.onNodeWithTag("cwCalculatorOffsetDecrease").performClick()
-        compose.onNodeWithTag("cwCalculatorOffsetInput").assertTextEquals("2.5")
+        compose.onNodeWithTag("cwCalculatorOffsetInput").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("2.5")))
         compose.onNodeWithTag("calculatorRxFrequency").assertTextEquals("435.0570")
         compose.waitUntil(timeoutMillis = 3_000) { pair.value.second == 435057000L }
     }
