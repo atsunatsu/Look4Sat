@@ -80,6 +80,38 @@ class CalculatorReferenceUiTest {
         }
     }
 
+    @Test fun offsetLabelStaysInUpperLeftCutoutWhenEmptyAndEdited() {
+        val offset = mutableStateOf("")
+        compose.setContent {
+            MainTheme(isDarkTheme = false) {
+                DopplerFrequencyCalculator(
+                    radio,
+                    OrbitalPos(),
+                    offsetKHz = offset.value,
+                    onOffsetChange = { offset.value = it },
+                    modifier = Modifier.width(288.dp)
+                )
+            }
+        }
+        val input = compose.onNodeWithTag("cwCalculatorOffsetInput", useUnmergedTree = true)
+        val label = compose.onNodeWithTag("cwCalculatorOffsetLabel", useUnmergedTree = true)
+        fun assertCutoutPosition() {
+            val fieldBounds = input.fetchSemanticsNode().boundsInRoot
+            val labelBounds = label.fetchSemanticsNode().boundsInRoot
+            assertTrue("Offset label must be near the top border",
+                labelBounds.center.y <= fieldBounds.top + fieldBounds.height / 4f)
+            assertTrue("Offset label must start on the left",
+                labelBounds.left < fieldBounds.center.x)
+        }
+        assertCutoutPosition()
+        input.performTextInput("2.5")
+        compose.runOnIdle { assertEquals("2.5", offset.value) }
+        assertCutoutPosition()
+        input.performTextClearance()
+        compose.runOnIdle { assertEquals("", offset.value) }
+        assertCutoutPosition()
+    }
+
     private fun exercise(nominal: Boolean) {
         val reference=mutableStateOf(CalculatorReference(145962000,435057000,2500))
         val position=mutableStateOf(OrbitalPos())
