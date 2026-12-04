@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.Flow
 interface IQsoRepository {
     val records: Flow<List<QsoRecord>>
 
+    /** Repair local, unsubmitted QSO fields in place; with a selection, return repaired snapshots. */
+    suspend fun repairMissingBands(selection: List<QsoRecord>? = null): List<QsoRecord> = selection.orEmpty()
+
     suspend fun find(id: Long): QsoRecord?
     suspend fun save(record: QsoRecord): Long
     suspend fun delete(id: Long)

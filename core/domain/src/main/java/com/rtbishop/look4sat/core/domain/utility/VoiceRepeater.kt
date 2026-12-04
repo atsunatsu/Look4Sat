@@ -44,10 +44,13 @@ fun SatRadio.downlinkHz(): Long? = downlinkLow?.let { low -> downlinkHigh?.let {
 fun List<SatRadio>.voiceRepeater(): SatRadio? = asSequence()
     .filter { it.isAlive }
     .filter { it.uplinkHz() != null && it.downlinkHz() != null }
-    .filter { it.uplinkMode.equals("FM", true) || it.downlinkMode.equals("FM", true) }
+    .filter { it.uplinkMode.isFmVoiceMode() || it.downlinkMode.isFmVoiceMode() }
     .sortedWith(
         compareByDescending<SatRadio> { it.info.contains("repeater", true) || it.info.contains("voice", true) }
             .thenByDescending { it.service.equals("Amateur", true) }
             .thenByDescending { abs((it.downlinkHz() ?: 0L) - (it.uplinkHz() ?: 0L)) }
     )
     .firstOrNull()
+
+/** SatNOGS labels narrow FM as FMN; the logged ADIF mode remains FM. */
+fun String?.isFmVoiceMode(): Boolean = this.equals("FM", true) || this.equals("FMN", true)

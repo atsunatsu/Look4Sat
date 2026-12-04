@@ -22,6 +22,7 @@ import com.rtbishop.look4sat.core.domain.logbook.AdifCodec
 import com.rtbishop.look4sat.core.domain.logbook.QsoRecord
 import com.rtbishop.look4sat.core.domain.logbook.QsoStatus
 import com.rtbishop.look4sat.core.domain.logbook.displayMode
+import com.rtbishop.look4sat.core.domain.logbook.frequencyBand
 import com.rtbishop.look4sat.core.domain.model.WavelogUploadSettings
 import com.rtbishop.look4sat.core.domain.repository.IWavelogUploadRepository
 import com.rtbishop.look4sat.core.domain.repository.WavelogProblem
@@ -58,7 +59,8 @@ import java.util.concurrent.TimeUnit
  *   (a present-but-different callsign would make the server skip the record).
  */
 class WavelogUploadRepository internal constructor(
-    client: OkHttpClient = OkHttpClient()
+    client: OkHttpClient = OkHttpClient(),
+    private val repairRecords: suspend (List<QsoRecord>) -> List<QsoRecord> = { it }
 ) : IWavelogUploadRepository {
 
     private val client = client.newBuilder()
@@ -104,11 +106,12 @@ class WavelogUploadRepository internal constructor(
                 val skippedContacts = mutableListOf<WavelogSkippedContact>()
                 val reasons = mutableMapOf<WavelogProblem, Int>()
                 val unique = hashSetOf<String>()
-                val submitted = records.sortedBy { it.startUtcMillis }.filter { record ->
+                val submitted = repairRecords(records).sortedBy { it.startUtcMillis }.filter { record ->
                     val grid = record.myFullGrids.takeIf { it.size > 1 }?.joinToString(",") ?: record.myGrid
                     val key = stableQsoKey(record)
                     val problems = buildList {
                         if (record.status != QsoStatus.COMPLETE) add(WavelogProblem.INCOMPLETE)
+                        if (record.band.isBlank() && frequencyBand(record.txFrequencyHz).isBlank()) add(WavelogProblem.MISSING_BAND)
                         if (!gridCompatible(grid, settings.stationGrid)) add(WavelogProblem.GRID_MISMATCH)
                         if (key in unique) add(WavelogProblem.DUPLICATE)
                     }
@@ -314,6 +317,8 @@ private fun classifyAbortMessages(
     val others = lines.filter {
         !it.contains("Duplicate for", ignoreCase = true) && !it.contains("SKIPPED", ignoreCase = true)
     }
+    if (others.any { it.contains("without any given Band", ignoreCase = true) })
+        return unknown("Wavelog rejected one or more QSOs with missing transmit band")
     if (others.isNotEmpty()) return unknown("Wavelog returned unclassified errors")
     val skipCalls = skipCallRegex.findAll(raw)
         .map { it.groupValues[1].trim().uppercase(Locale.US) }.toList()
@@ -348,7 +353,7 @@ private fun rawMessages(body: String): String {
 private fun stripTags(raw: String): String = raw
     .replace(Regex("(?i)<br\\s*/?>"), "\n")
     .replace(Regex("<[^>]*>"), " ")
-    .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+    .replace("&quot;", "\"").replace(Regex("&#0*39;"), "'").replace("&amp;", "&")
     .replace(Regex("[ \\t]+"), " ")
     .lines().joinToString("\n") { it.trim() }
 

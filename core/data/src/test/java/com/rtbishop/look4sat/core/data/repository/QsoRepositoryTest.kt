@@ -36,6 +36,26 @@ class QsoRepositoryTest {
     private val dao = FakeQsoDao()
     private val repository = QsoRepository(dao, Dispatchers.Unconfined)
 
+    @Test
+    fun repairMissingBandsKeepsOriginalIdAndLeavesUploadedRowsAlone() = runBlocking {
+        val old = QsoRecord(startUtcMillis = 1_700_000_000_000L, theirCallsign = "BI3BXB",
+            myCallsign = "BA7OPF", satelliteName = "SO-131", status = QsoStatus.COMPLETE)
+        val id = dao.save(old.toEntity())
+        val uploadedId = dao.save(old.copy(theirCallsign = "BG5JVM", wavelogUploaded = true).toEntity())
+        val repo = QsoRepository(dao, Dispatchers.Unconfined) {
+            com.rtbishop.look4sat.core.domain.model.NominalFrequencies(145_925_000L, 436_888_000L)
+        }
+        assertEquals(listOf(id), repo.repairMissingBands().map { it.id })
+        assertEquals("2M", repo.find(id)?.band)
+        assertEquals("70CM", repo.find(id)?.rxBand)
+        assertEquals("", repo.find(uploadedId)?.band)
+        assertEquals(2, dao.getAll().size)
+        assertTrue(repo.repairMissingBands().isEmpty())
+        val fromStalePreview = repo.repairMissingBands(listOf(old.copy(id = id))).single()
+        assertEquals("2M", fromStalePreview.band)
+        assertEquals(145_925_000L, fromStalePreview.txFrequencyHz)
+    }
+
     /** 2026-09-16 07:45Z, an SO-50 contact of the user's own report. */
     private val qsoStart = 1_789_544_700_000L
 

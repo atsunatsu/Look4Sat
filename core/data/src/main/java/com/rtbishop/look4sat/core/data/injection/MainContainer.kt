@@ -117,7 +117,7 @@ class MainContainer(private val context: Context) : IMainContainer {
     override val amSatRepo by lazy { AmSatRepository(remoteSource, appScope) }
     override val updateRepo by lazy { UpdateRepository(remoteSource) }
 
-    override val wavelogUploadRepository: IWavelogUploadRepository by lazy { WavelogUploadRepository() }
+    override val wavelogUploadRepository: IWavelogUploadRepository by lazy { WavelogUploadRepository(repairRecords = { qsoRepository.repairMissingBands(it) }) }
     override val wavelogSyncRepository: IWavelogSyncRepository by lazy { WavelogSyncRepository() }
     override val lotwRepo: ILoTWRepository by lazy { LoTWRepository() }
     override val qsoRepository: IQsoRepository by lazy {
@@ -125,7 +125,7 @@ class MainContainer(private val context: Context) : IMainContainer {
             .addMigrations(MIGRATION_QSO_1_2, MIGRATION_QSO_2_3, MIGRATION_QSO_3_4)
             .addMigrations(MIGRATION_QSO_4_5, MIGRATION_QSO_5_6, com.rtbishop.look4sat.core.data.database.MIGRATION_QSO_6_7)
             .build()
-        QsoRepository(database.qsoDao(), Dispatchers.IO)
+        QsoRepository(database.qsoDao(), Dispatchers.IO, satelliteRepo::uniqueFmFrequencies)
     }
     override val lotwUploadRepository: ILoTWUploadRepository by lazy { LoTWUploadRepository(context) }
     override val radioTrackingService: IRadioTrackingService by lazy {

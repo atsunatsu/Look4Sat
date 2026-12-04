@@ -104,7 +104,10 @@ class MainApplication : Application(), IContainerProvider, ILoTWForegroundSyncLa
         // not Application.onCreate, to respect Android 12+ FGS launch limits.
         // repair logbooks split by the old name/band identity mismatch, independent of
         // whether a sync is due (cheap read + in-memory match on every start)
-        container.appScope.launch { runCatching { container.qsoRepository.consolidateConfirmations() } }
+        container.appScope.launch {
+            runCatching { container.qsoRepository.consolidateConfirmations() }
+            runCatching { container.qsoRepository.repairMissingBands() }
+        }
         // load satellite data on every app start
         container.appScope.launch { container.satelliteRepo.initRepository() }
     }

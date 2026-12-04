@@ -83,6 +83,14 @@ class VoiceRepeaterTest {
     )
 
     @Test
+    fun voiceRepeater_acceptsNarrowFmSo131() {
+        val beacon = radio("beacon", "Telemetry", down = 436_888_000L, downMode = "FMN")
+        val voice = radio("voice", "Voice + (A)FSK", up = 145_925_000L,
+            down = 436_888_000L, upMode = "FMN", downMode = "FMN", catnum = 101101)
+        assertEquals(voice, listOf(beacon, voice).voiceRepeater())
+    }
+
+    @Test
     fun voiceRepeater_picksSo50VoicePair() {
         val repeater = listOf(so50Tlm, so50Voice).voiceRepeater()
         assertEquals("so50-voice", repeater?.uuid)
