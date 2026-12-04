@@ -389,15 +389,15 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.23.1
-          - Use the same Material3 outlined input label as the matching-page latitude and longitude fields for Offset (kHz), keeping it embedded in the upper-left border even when empty.
-          - Preserve the single-row TX/RX/SAT layout, offset editing and CW adjustment controls.
-          - Verification: Release unit tests passed (excluding the known CI-timeout RadioConfigurationSaveTest); APK signature, version code, and armeabi-v7a/arm64-v8a ABI checks passed.
+          ## v4.4.8-ba7opf.23.2
+          - Recognize narrow FM (FMN) voice repeaters, including UNNE-1B (SO-131).
+          - Repair missing frequency and band fields in eligible local QSOs without changing their IDs or overwriting existing fields.
+          - Validate transmit bands before Wavelog upload and improve rejection diagnostics. Ambiguous records require manual editing.
 
-          ## v4.4.8-ba7opf.23.1
-          - Offset (kHz) 采用与匹配页经纬度输入框相同的 Material3 描边标签样式，即使输入为空也保持嵌入左上方边框。
-          - 保留 TX/RX/SAT 单行布局、Offset 编辑和 CW 调节控件。
-          - 验证：发布单元测试通过（排除已知在 CI 中超时的 RadioConfigurationSaveTest）；APK 签名、版本代码以及 armeabi-v7a/arm64-v8a ABI 检查通过。
+          ## v4.4.8-ba7opf.23.2
+          - 支持 FMN 窄带语音转发器，包括 UNNE-1B（SO-131）。
+          - 自动补全符合条件的本地 QSO 缺失频率和波段，保留原记录 ID，不覆盖已有字段。
+          - 上传 Wavelog 前检查发射波段，改进错误提示；无法唯一确定的记录需手动编辑。
           RELEASE_NOTES
           )"
           fi
