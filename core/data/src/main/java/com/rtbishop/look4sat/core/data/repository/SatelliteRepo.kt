@@ -29,6 +29,8 @@ import com.rtbishop.look4sat.core.domain.repository.ISatelliteRepo
 import com.rtbishop.look4sat.core.domain.repository.ISettingsRepo
 import com.rtbishop.look4sat.core.domain.source.ILocalSource
 import com.rtbishop.look4sat.core.domain.utility.catNumForName
+import com.rtbishop.look4sat.core.domain.utility.isFmVoiceMode
+import com.rtbishop.look4sat.core.domain.logbook.satelliteIdentity
 import com.rtbishop.look4sat.core.domain.utility.downlinkHz
 import com.rtbishop.look4sat.core.domain.utility.nominalTransceiver
 import com.rtbishop.look4sat.core.domain.utility.round
@@ -85,6 +87,26 @@ class SatelliteRepo(
         val catnum = localStorage.getEntriesNames().catNumForName(name) ?: return null
         val radio = localStorage.getRadiosWithId(catnum).nominalTransceiver() ?: return null
         return NominalFrequencies(radio.uplinkHz(), radio.downlinkHz())
+    }
+
+    override suspend fun uniqueFmFrequencies(name: String): NominalFrequencies? {
+        val identity = satelliteIdentity(name)
+        val isSo131 = name.substringBefore('(').trim().uppercase(java.util.Locale.US) in
+            setOf("SO-131", "SO131", "UNNE-1B", "UNNE 1B", "HADES-E2")
+        val ids = localStorage.getEntriesNames().filterValues {
+            satelliteIdentity(it) == identity
+        }.keys.toMutableSet()
+        if (isSo131) ids.addAll(listOf(101101, 98205))
+        val pairs = ids.flatMap { localStorage.getRadiosWithId(it) }
+            .filter { it.isAlive && (it.uplinkMode.isFmVoiceMode() || it.downlinkMode.isFmVoiceMode()) }
+            .filter { it.uplinkLow != null && it.downlinkLow != null &&
+                (it.uplinkHigh == null || it.uplinkHigh == it.uplinkLow) &&
+                (it.downlinkHigh == null || it.downlinkHigh == it.downlinkLow) }
+            .map { NominalFrequencies(it.uplinkHz(), it.downlinkHz()) }.distinct()
+        if (pairs.isNotEmpty()) return pairs.singleOrNull()
+        // Verified fixed SO-131 voice pair, including installations with stale/missing radio data.
+        // https://www.amsat.org/live-fm-satellites/
+        return if (isSo131) NominalFrequencies(145_925_000L, 436_888_000L) else null
     }
 
     override suspend fun getSatelliteIdsWithModes(modes: List<String>) = localStorage.getIdsWithModes(modes)
