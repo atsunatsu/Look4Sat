@@ -285,6 +285,27 @@ class WavelogUploadRepositoryTest {
 
     // endregion
 
+    @Test
+    fun prepareRejectsMissingBandButAcceptsKnownFrequency() = runBlocking {
+        val settings = WavelogUploadSettings(url = "http://example.org", apiKey = "k",
+            stationId = "1", stationGrid = "OL62TI")
+        val missing = sampleRecord(1_700_000_000_000L).copy(txFrequencyHz = null, band = "")
+        val known = sampleRecord(1_700_000_120_000L).copy(band = "")
+        val preview = WavelogUploadRepository().prepare(listOf(missing, known), settings)
+        assertEquals(listOf(known.id), preview.submittedIds)
+        assertEquals(1, preview.reasons[WavelogProblem.MISSING_BAND])
+    }
+
+    @Test
+    fun missingBandServerMessageIsExplicitAndDecoded() {
+        val outcome = classifyUploadResponse(400,
+            """{"messages":["QSO without any given Band. It&#039;s invalid."]}""", calls)
+        assertTrue(outcome is WavelogUploadOutcome.Rejected)
+        val message = (outcome as WavelogUploadOutcome.Rejected).message
+        assertTrue(message.contains("missing transmit band"))
+        assertTrue(message.contains("It's invalid"))
+    }
+
     private fun sampleRecord(start: Long, myGrid: String = "OL62TI") = QsoRecord(
         id = start,
         startUtcMillis = start,
