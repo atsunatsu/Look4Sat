@@ -34,7 +34,7 @@ data class WavelogStationInfo(
 data class WavelogProbe(val rights: String, val stations: List<WavelogStationInfo>)
 
 /** Why a record (or the whole upload) cannot be submitted. */
-enum class WavelogProblem { NOT_CONFIGURED, NO_STATION, GRID_MISMATCH, INCOMPLETE, DUPLICATE }
+enum class WavelogProblem { NOT_CONFIGURED, NO_STATION, GRID_MISMATCH, INCOMPLETE, DUPLICATE, MISSING_BAND }
 
 /** One locally excluded contact, with every applicable validation reason. */
 data class WavelogSkippedContact(
