@@ -67,8 +67,8 @@ object AdifCodec {
             appendOptional("RST_RCVD", record.receivedReport.ifBlank { defaultReport })
             record.txFrequencyHz?.let { append(field("FREQ", hzToMhz(it))) }
             record.rxFrequencyHz?.let { append(field("FREQ_RX", hzToMhz(it))) }
-            appendOptional("BAND", record.band)
-            appendOptional("BAND_RX", record.rxBand)
+            appendOptional("BAND", record.band.ifBlank { frequencyBand(record.txFrequencyHz) })
+            appendOptional("BAND_RX", record.rxBand.ifBlank { frequencyBand(record.rxFrequencyHz) })
             appendOptional("PROP_MODE", record.propagationMode.ifBlank { if (record.satelliteName.isNotBlank()) "SAT" else "" })
             appendOptional("SAT_NAME", record.satelliteName)
             appendOptional("SAT_MODE", record.satelliteMode)
