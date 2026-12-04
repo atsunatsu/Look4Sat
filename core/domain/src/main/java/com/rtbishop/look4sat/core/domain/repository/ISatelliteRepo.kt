@@ -76,6 +76,9 @@ interface ISatelliteRepo {
      */
     suspend fun nominalFrequencies(name: String): NominalFrequencies?
 
+    /** Only a unique fixed FM voice pair may be inferred for a historical contact. */
+    suspend fun uniqueFmFrequencies(name: String): NominalFrequencies? = null
+
     /** Satellite catnums whose radios carry any of the given downlink modes.
      *  Empty modes -> empty result; used to filter the mutual-match satellite
      *  set to transponder satellites (FM voice / linear). */
