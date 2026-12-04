@@ -40,6 +40,7 @@ fun WavelogProblem.label(): String = when (this) {
     WavelogProblem.NO_STATION -> "no station profile selected"
     WavelogProblem.GRID_MISMATCH -> "logged grid outside the Wavelog station grid"
     WavelogProblem.INCOMPLETE -> "incomplete QSO"
+    WavelogProblem.MISSING_BAND -> "missing transmit band; edit the QSO frequency/band before uploading"
     WavelogProblem.DUPLICATE -> "duplicate within this upload batch"
 }
 
