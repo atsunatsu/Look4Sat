@@ -124,8 +124,8 @@ class SettingsRepo(
     private val keySatnogsTleSourceMigration = "satnogsTleSourceMigration"
     private val keyAutoTleSourceMigration = "autoTleSourceMigration"
     private val keyIssSupGpSourceMigration = "issSupGpSourceMigration"
-    private val keyAuthskinSatelliteSourcesMigration = "authskinSatelliteSourcesMigration"
-    private val keyAuthskinTransceiverSourcesMigration = "authskinTransceiverSourcesMigration"
+    private val keySatelliteBackupEnabled = "satelliteBackupEnabled"
+    private val keyTransceiverBackupEnabled = "transceiverBackupEnabled"
     private val keyIssSupGpSegments = "issSupGpSegments"
     private val keyIssSupGpLastCheckMillis = "issSupGpLastCheckMillis"
     private val separatorComma = ","
@@ -1050,8 +1050,8 @@ class SettingsRepo(
             putBoolean(keySatnogsTleSourceMigration, true)
             putBoolean(keyAutoTleSourceMigration, true)
             putBoolean(keyIssSupGpSourceMigration, true)
-            putBoolean(keyAuthskinSatelliteSourcesMigration, true)
-            putBoolean(keyAuthskinTransceiverSourcesMigration, true)
+            putBoolean(keySatelliteBackupEnabled, normalized.satelliteBackupEnabled)
+            putBoolean(keyTransceiverBackupEnabled, normalized.transceiverBackupEnabled)
         }
         _dataSourcesSettings.value = normalized
     }
@@ -1062,22 +1062,17 @@ class SettingsRepo(
             defaultUrls = Sources.satelliteDataUrls.values.filter { it.isNotBlank() },
             legacyEnabledKey = keyUseCustomTle,
             legacyUrlKey = keyTleUrl
-        ).migrateSatnogsTleSource().migrateAutoTleSources().migrateIssSupGpSource()
-            .migrateAuthskinSources(
-                Sources.authskinSatelliteDataUrls.values,
-                keySatelliteUrls, keySatelliteEnabled, keyAuthskinSatelliteSourcesMigration
-            ),
+        ).migrateSatnogsTleSource().migrateAutoTleSources().migrateIssSupGpSource(),
         transceiversUrls = getDataSourceUrls(
             key = keyTransceiversUrls,
             defaultUrls = Sources.transceiversDataUrls.values.filter { it.isNotBlank() },
             legacyEnabledKey = keyUseCustomTransceivers,
             legacyUrlKey = keyTransceiversUrl
-        ).migrateAuthskinSources(
-            Sources.authskinTransceiversDataUrls.values,
-            keyTransceiversUrls, keyTransceiversEnabled, keyAuthskinTransceiverSourcesMigration
         ),
         satelliteEnabled = readEnabledFlags(keySatelliteEnabled),
-        transceiversEnabled = readEnabledFlags(keyTransceiversEnabled)
+        transceiversEnabled = readEnabledFlags(keyTransceiversEnabled),
+        satelliteBackupEnabled = preferences.getBoolean(keySatelliteBackupEnabled, true),
+        transceiverBackupEnabled = preferences.getBoolean(keyTransceiverBackupEnabled, true)
     )
 
     /** Read the persisted per-source enabled flags (empty when never stored). */
@@ -1166,28 +1161,6 @@ class SettingsRepo(
             putString(keySatelliteUrls, migrated.joinToString(separatorUrl))
             putString(keySatelliteEnabled, flags.joinToString(separatorComma))
             putBoolean(keyIssSupGpSourceMigration, true)
-        }
-        return migrated
-    }
-
-    /** Append new defaults once, preserving manually added URLs and enabled flags. */
-    private fun List<String>.migrateAuthskinSources(
-        defaults: Collection<String>,
-        urlsKey: String,
-        enabledKey: String,
-        migrationKey: String
-    ): List<String> {
-        if (preferences.getBoolean(migrationKey, false)) return this
-        val missing = defaults.filterNot { containsSourceUrl(it) }
-        val migrated = this + missing
-        preferences.edit {
-            if (missing.isNotEmpty()) {
-                val enabled = alignFlags(this@migrateAuthskinSources, readEnabledFlags(enabledKey)) +
-                    List(missing.size) { true }
-                putString(urlsKey, migrated.joinToString(separatorUrl))
-                putString(enabledKey, enabled.joinToString(separatorComma))
-            }
-            putBoolean(migrationKey, true)
         }
         return migrated
     }
