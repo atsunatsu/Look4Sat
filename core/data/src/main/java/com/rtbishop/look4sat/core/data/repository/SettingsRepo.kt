@@ -124,6 +124,8 @@ class SettingsRepo(
     private val keySatnogsTleSourceMigration = "satnogsTleSourceMigration"
     private val keyAutoTleSourceMigration = "autoTleSourceMigration"
     private val keyIssSupGpSourceMigration = "issSupGpSourceMigration"
+    private val keySatelliteBackupEnabled = "satelliteBackupEnabled"
+    private val keyTransceiverBackupEnabled = "transceiverBackupEnabled"
     private val keyIssSupGpSegments = "issSupGpSegments"
     private val keyIssSupGpLastCheckMillis = "issSupGpLastCheckMillis"
     private val separatorComma = ","
@@ -1048,6 +1050,8 @@ class SettingsRepo(
             putBoolean(keySatnogsTleSourceMigration, true)
             putBoolean(keyAutoTleSourceMigration, true)
             putBoolean(keyIssSupGpSourceMigration, true)
+            putBoolean(keySatelliteBackupEnabled, normalized.satelliteBackupEnabled)
+            putBoolean(keyTransceiverBackupEnabled, normalized.transceiverBackupEnabled)
         }
         _dataSourcesSettings.value = normalized
     }
@@ -1066,7 +1070,9 @@ class SettingsRepo(
             legacyUrlKey = keyTransceiversUrl
         ),
         satelliteEnabled = readEnabledFlags(keySatelliteEnabled),
-        transceiversEnabled = readEnabledFlags(keyTransceiversEnabled)
+        transceiversEnabled = readEnabledFlags(keyTransceiversEnabled),
+        satelliteBackupEnabled = preferences.getBoolean(keySatelliteBackupEnabled, true),
+        transceiverBackupEnabled = preferences.getBoolean(keyTransceiverBackupEnabled, true)
     )
 
     /** Read the persisted per-source enabled flags (empty when never stored). */

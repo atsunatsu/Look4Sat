@@ -61,6 +61,22 @@ class IssSupGpSettingsTest {
     }
 
     @Test
+    fun `backup switches default on and persist independently`() {
+        val settingsRepo = repo()
+        val defaults = settingsRepo.dataSourcesSettings.value
+        assertTrue(defaults.satelliteBackupEnabled)
+        assertTrue(defaults.transceiverBackupEnabled)
+        assertTrue(defaults.satelliteUrls.none { it in Sources.authskinSatelliteDataUrls.values })
+        assertTrue(defaults.transceiversUrls.none { it in Sources.authskinTransceiversDataUrls.values })
+        settingsRepo.updateDataSourcesSettings(defaults.copy(satelliteBackupEnabled = false))
+        val restored = repo().dataSourcesSettings.value
+        assertFalse(restored.satelliteBackupEnabled)
+        assertTrue(restored.transceiverBackupEnabled)
+        assertEquals(defaults.satelliteUrls, restored.satelliteUrls)
+        assertEquals(defaults.transceiversUrls, restored.transceiversUrls)
+    }
+
+    @Test
     fun `independent SupGP check timestamp persists without changing GP refresh time`() {
         val settings = repo()
         val lastGeneral = settings.databaseState.value.updateTimestamp

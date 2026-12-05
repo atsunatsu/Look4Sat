@@ -389,15 +389,19 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.23.2
-          - Recognize narrow FM (FMN) voice repeaters, including UNNE-1B (SO-131).
-          - Repair missing frequency and band fields in eligible local QSOs without changing their IDs or overwriting existing fields.
-          - Validate transmit bands before Wavelog upload and improve rejection diagnostics. Ambiguous records require manual editing.
+          ## v4.4.8-ba7opf.23.3
+          - Add three AuthSkin backup lines each for orbital and transceiver data, enabled independently by default.
+          - Try backup lines only when an enabled primary source fails; stop after the first usable response.
+          - Show separate backup switches and line status in the existing data-source dialog.
+          - Preserve freshest-epoch orbital merging, ISS SupGP and cached radios on partial updates.
+          - Verification: official release workflow runs the unit-test suite (excluding the existing RadioConfigurationSaveTest timeout class) and verifies the APK signing certificate, version and both ARM ABIs.
 
-          ## v4.4.8-ba7opf.23.2
-          - 支持 FMN 窄带语音转发器，包括 UNNE-1B（SO-131）。
-          - 自动补全符合条件的本地 QSO 缺失频率和波段，保留原记录 ID，不覆盖已有字段。
-          - 上传 Wavelog 前检查发射波段，改进错误提示；无法唯一确定的记录需手动编辑。
+          ## v4.4.8-ba7opf.23.3
+          - 星历和转发器各新增三条 AuthSkin 备用线路，两个开关默认开启且独立控制。
+          - 已启用的正常源更新失败时才尝试备用线路，首次获得有效数据后停止。
+          - 在原有数据源弹窗分别显示备用开关和线路状态。
+          - 保留最新历元合并、ISS SupGP 及部分更新失败时的本地转发器缓存。
+          - 验证：正式发布流程运行单元测试（排除原有超时的 RadioConfigurationSaveTest 类），并校验 APK 签名证书、版本及两种 ARM ABI。
           RELEASE_NOTES
           )"
           fi

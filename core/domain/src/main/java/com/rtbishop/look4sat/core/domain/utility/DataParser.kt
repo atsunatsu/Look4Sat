@@ -23,6 +23,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.InputStream
 import kotlin.math.pow
@@ -47,10 +49,14 @@ class DataParser(private val dispatcher: CoroutineDispatcher) {
             .mapNotNull { parseTLE(it) }
     }
 
-    suspend fun parseJSONStream(stream: InputStream): List<SatRadio> = withContext(dispatcher) {
+    suspend fun parseJSONStream(stream: InputStream, activeOnly: Boolean = false): List<SatRadio> = withContext(dispatcher) {
         runCatching {
             val root = json.parseToJsonElement(stream.bufferedReader().readText())
             (root as? JsonArray)?.mapNotNull { element ->
+                // Raw SatNOGS mirrors include inactive records; match the direct active-only feed.
+                if (activeOnly && ((element as? JsonObject)?.get("status") as? JsonPrimitive)?.content != "active") {
+                    return@mapNotNull null
+                }
                 runCatching { json.decodeFromJsonElement<SatRadio>(element) }
                     .onFailure { println("JSON parsing exception: $it") }
                     .getOrNull()

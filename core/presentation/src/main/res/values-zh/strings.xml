@@ -679,4 +679,7 @@
     <string name="lotw_upload_result_copy_details">复制错误详情</string>
     <string name="lotw_upload_result_retry">安全重试</string>
     <string name="lotw_upload_result_close">关闭</string>
+    <string name="prefs_satellite_backup_title">自动备用星历源</string>
+    <string name="prefs_transceiver_backup_title">自动备用转发器源</string>
+    <string name="prefs_backup_standby">待命</string>
 </resources>

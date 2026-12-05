@@ -242,16 +242,20 @@ private fun SettingsScreen(
             transceiversUrls = uiState.dataSourcesSettings.transceiversUrls,
             satelliteEnabled = uiState.dataSourcesSettings.satelliteEnabled,
             transceiversEnabled = uiState.dataSourcesSettings.transceiversEnabled,
+            satelliteBackupEnabled = uiState.dataSourcesSettings.satelliteBackupEnabled,
+            transceiverBackupEnabled = uiState.dataSourcesSettings.transceiverBackupEnabled,
             statusCodes = uiState.dataSourcesStatus,
             onImportTle = { permissions.launchTleImport(); dialogs.dataSources = false },
             onImportTransceivers = { permissions.launchTransceiverImport(); dialogs.dataSources = false },
             onDismiss = { dialogs.dataSources = false },
-            onSave = { satUrls, txUrls, satEnabled, txEnabled ->
+            onSave = { satUrls, txUrls, satEnabled, txEnabled, satBackup, txBackup ->
                 val newSettings = DataSourcesSettings(
                     satelliteUrls = satUrls,
                     transceiversUrls = txUrls,
                     satelliteEnabled = satEnabled,
-                    transceiversEnabled = txEnabled
+                    transceiversEnabled = txEnabled,
+                    satelliteBackupEnabled = satBackup,
+                    transceiverBackupEnabled = txBackup
                 )
                 if (newSettings != uiState.dataSourcesSettings) onAction(SettingsAction.UpdateDataSources(newSettings))
                 onAction(SettingsAction.UpdateFromWeb)

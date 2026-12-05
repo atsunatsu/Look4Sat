@@ -29,6 +29,14 @@ object Sources {
         return normalized.equals(ISS_SUPGP_URL, ignoreCase = true)
     }
 
+    private val authskinHosts = mapOf(
+        "AuthSkin (EdgeOne)" to "https://satellite.api.authskin.xyz",
+        "AuthSkin (SCDN)" to "https://satellite.db.authskin.xyz",
+        "AuthSkin (Origin)" to "https://satellite.authskin.xyz"
+    )
+    val authskinSatelliteDataUrls = authskinHosts.mapValues { (_, host) -> "$host/v1/esoi/csv" }
+    val authskinTransceiversDataUrls = authskinHosts.mapValues { (_, host) -> "$host/v1/transmitters?raw=true" }
+
     // Default TLE sources, aligned with upstream's "most specific to most generic" order:
     // the first source that knows a satellite gets to name it, with the full catalogue
     // (CelesTrak active) as the fallback. Upstream dropped the old CelesTrak category
