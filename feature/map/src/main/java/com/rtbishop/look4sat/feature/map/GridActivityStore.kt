@@ -25,6 +25,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** GridMaster award codes exposed by its public API for the satellite activity map. */
 internal enum class GridActivityAward(
@@ -99,6 +100,52 @@ internal object GridActivityStore {
     private val latestCallLoadMutex = Mutex()
     private val percentagesLoadMutex = Mutex()
     private val bulkLoadMutex = Mutex()
+    // Parsed snapshots survive navigation and foreground transitions. Disk remains the
+    // durable source on process restart; only validated responses enter these maps.
+    private val percentageSnapshots = ConcurrentHashMap<GridActivityAward, GridActivitySnapshot>()
+    private val rawBulkSnapshots = ConcurrentHashMap<GridActivityAward, GridActivityBulkLatestSnapshot>()
+    private val mergedBulkSnapshots = ConcurrentHashMap<GridActivityAward, GridActivityBulkLatestSnapshot>()
+    private val gridPattern = Regex("[A-R]{2}[0-9]{2}")
+
+    fun peekPercentages(award: GridActivityAward): GridActivitySnapshot? = percentageSnapshots[award]
+    fun peekBulkLatest(award: GridActivityAward): GridActivityBulkLatestSnapshot? = mergedBulkSnapshots[award] ?: rawBulkSnapshots[award]
+
+    private fun readPercentages(context: Context, award: GridActivityAward): GridActivitySnapshot? {
+        percentageSnapshots[award]?.let { return it }
+        val file = File(context.applicationContext.filesDir, award.cacheFileName)
+        return try {
+            if (file.isFile) GridActivitySnapshot(parse(file.readText(), award.minimumGridCount), file.lastModified(), true)
+                .also { percentageSnapshots[award] = it }
+            else null
+        } catch (_: Exception) { null }
+    }
+
+    suspend fun loadCachedPercentages(context: Context, award: GridActivityAward): GridActivitySnapshot? =
+        peekPercentages(award) ?: withContext(Dispatchers.IO) {
+            percentagesLoadMutex.withLock { readPercentages(context, award) }
+        }
+
+    private fun bulkFile(context: Context, award: GridActivityAward) = File(
+        context.applicationContext.filesDir, "gridmaster_" + award.apiCode.replace('/', '_') + "_last.json"
+    )
+
+    private fun readBulk(context: Context, award: GridActivityAward): GridActivityBulkLatestSnapshot? {
+        rawBulkSnapshots[award]?.let { return it }
+        val file = bulkFile(context, award)
+        return try {
+            if (file.isFile) GridActivityBulkLatestSnapshot(
+                parseBulkLatest(file.readText(), award.minimumGridCount), bulkCheckedAt(file), true, file.lastModified()
+            ).also { rawBulkSnapshots[award] = it } else null
+        } catch (_: Exception) { null }
+    }
+
+    // Cache-only path never initiates an HTTP request, even for yesterday's data.
+    suspend fun loadCachedBulkLatest(context: Context, award: GridActivityAward): GridActivityBulkLatestSnapshot? =
+        withContext(Dispatchers.IO) {
+            mergedBulkSnapshots[award]?.let { return@withContext it }
+            val raw = bulkLoadMutex.withLock { readBulk(context, award) }
+            mergeBulkLatest(context, award, raw)
+        }
     // Kept in memory for the current process; the append-only journal persists each result cheaply.
     private val latestCallCaches = mutableMapOf<String, MutableMap<String, CachedGridActivityCall>>()
 
@@ -116,7 +163,7 @@ internal object GridActivityStore {
         award: GridActivityAward = GridActivityAward.SATELLITE,
         forceRefresh: Boolean = false
     ): GridActivitySnapshot? = percentagesLoadMutex.withLock {
-        loadPercentagesRaw(context, award, forceRefresh)
+        loadPercentagesRaw(context, award, forceRefresh)?.also { percentageSnapshots[award] = it }
     }
 
     private suspend fun loadPercentagesRaw(
@@ -127,13 +174,7 @@ internal object GridActivityStore {
             // Keep the original Satellite cache filename for seamless v21.1 upgrades;
             // each additional award receives its own independent cache and timestamp.
             val file = File(context.applicationContext.filesDir, award.cacheFileName)
-            val cached = try {
-                if (file.isFile) {
-                    GridActivitySnapshot(parse(file.readText(), award.minimumGridCount), file.lastModified(), fromCache = true)
-                } else null
-            } catch (_: Exception) {
-                null
-            }
+            val cached = readPercentages(context, award)
             val now = System.currentTimeMillis()
             if (!forceRefresh && cached != null && isCacheFreshForRefreshCycle(cached.downloadedAt, now)) {
                 return@withContext cached
@@ -205,7 +246,13 @@ internal object GridActivityStore {
         award: GridActivityAward = GridActivityAward.SATELLITE,
         forceRefresh: Boolean = false
     ): GridActivityBulkLatestSnapshot? = withContext(Dispatchers.IO) {
-        val bulk = bulkLoadMutex.withLock { loadBulkLatestRaw(context, award, forceRefresh) }
+        val bulk = bulkLoadMutex.withLock {
+            loadBulkLatestRaw(context, award, forceRefresh)?.also { rawBulkSnapshots[award] = it }
+        }
+        mergeBulkLatest(context, award, bulk)
+    }
+
+    private suspend fun mergeBulkLatest(context: Context, award: GridActivityAward, bulk: GridActivityBulkLatestSnapshot?): GridActivityBulkLatestSnapshot? =
         latestCallLoadMutex.withLock {
             val details = loadDetailCache(context, award)
             val merged = bulk?.operatorsByGrid.orEmpty().toMutableMap()
@@ -218,31 +265,16 @@ internal object GridActivityStore {
             else GridActivityBulkLatestSnapshot(
                 merged.toMap(), bulk?.downloadedAt ?: 0L, bulk?.fromCache ?: true,
                 bulk?.contentDownloadedAt ?: 0L
-            )
+            ).also { mergedBulkSnapshots[award] = it }
         }
-    }
 
     private suspend fun loadBulkLatestRaw(
         context: Context,
         award: GridActivityAward,
         forceRefresh: Boolean
     ): GridActivityBulkLatestSnapshot? = withContext(Dispatchers.IO) {
-        val file = File(
-            context.applicationContext.filesDir,
-            "gridmaster_" + award.apiCode.replace('/', '_') + "_last.json"
-        )
-        val cached = try {
-            if (file.isFile) {
-                GridActivityBulkLatestSnapshot(
-                    parseBulkLatest(file.readText(), award.minimumGridCount),
-                    bulkCheckedAt(file),
-                    fromCache = true,
-                    contentDownloadedAt = file.lastModified()
-                )
-            } else null
-        } catch (_: Exception) {
-            null
-        }
+        val file = bulkFile(context, award)
+        val cached = readBulk(context, award)
         val now = System.currentTimeMillis()
         if (!forceRefresh && cached != null && isCacheFreshForRefreshCycle(cached.downloadedAt, now)) {
             return@withContext cached
@@ -346,6 +378,7 @@ internal object GridActivityStore {
                         operators = fetchLatestOperators(normalized, award)
                     )
                     cache[normalized] = entry
+                    mergedBulkSnapshots.remove(award)
                     try {
                         appendLatestCallCache(journalFile, normalized, entry)
                     } catch (_: Exception) {
@@ -646,7 +679,7 @@ internal object GridActivityStore {
 
     private fun normalizeGrid(grid: String): String? {
         val normalized = grid.trim().uppercase(Locale.ROOT)
-        return normalized.takeIf { it.matches(Regex("[A-R]{2}[0-9]{2}")) }
+        return normalized.takeIf { it.matches(gridPattern) }
     }
 
     private fun loadLatestCallCache(
