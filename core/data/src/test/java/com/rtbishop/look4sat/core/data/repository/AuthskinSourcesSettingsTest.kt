@@ -35,24 +35,18 @@ class AuthskinSourcesSettingsTest {
     )
 
     @Test
-    fun `fresh install enables all six sources`() {
+    fun `fresh install enables both backup groups without adding primary URLs`() {
         val settings = repo().dataSourcesSettings.value
         assertEquals(3, satelliteUrls.size)
         assertEquals(3, radioUrls.size)
-        satelliteUrls.forEach { url ->
-            val index = settings.satelliteUrls.indexOf(url)
-            assertTrue(index >= 0)
-            assertTrue(settings.isSatelliteEnabled(index))
-        }
-        radioUrls.forEach { url ->
-            val index = settings.transceiversUrls.indexOf(url)
-            assertTrue(index >= 0)
-            assertTrue(settings.isTransceiverEnabled(index))
-        }
+        assertTrue(settings.satelliteBackupEnabled)
+        assertTrue(settings.transceiverBackupEnabled)
+        assertTrue(settings.satelliteUrls.none { it in satelliteUrls })
+        assertTrue(settings.transceiversUrls.none { it in radioUrls })
     }
 
     @Test
-    fun `migration appends missing URLs and preserves existing flags`() {
+    fun `existing manually configured URLs and flags are preserved`() {
         val oldSat = "https://example.com/sat.csv"
         val oldRadio = "https://example.com/radio.json"
         val existingSat = satelliteUrls.first()
@@ -68,24 +62,25 @@ class AuthskinSourcesSettingsTest {
             .commit()
 
         val settings = repo().dataSourcesSettings.value
-        assertEquals(listOf(oldSat) + satelliteUrls, settings.satelliteUrls)
-        assertEquals(listOf(oldRadio) + radioUrls, settings.transceiversUrls)
-        assertEquals(listOf(false, false, true, true), settings.satelliteEnabled)
-        assertEquals(listOf(true, false, true, true), settings.transceiversEnabled)
+        assertEquals(listOf(oldSat, existingSat), settings.satelliteUrls)
+        assertEquals(listOf(oldRadio, existingRadio), settings.transceiversUrls)
+        assertEquals(listOf(false, false), settings.satelliteEnabled)
+        assertEquals(listOf(true, false), settings.transceiversEnabled)
         assertEquals(settings, repo().dataSourcesSettings.value)
     }
 
     @Test
-    fun `removed source is not restored on restart`() {
+    fun `backup switches stay disabled after restart`() {
         val repository = repo()
         val settings = repository.dataSourcesSettings.value
-        val url = satelliteUrls.first()
-        val index = settings.satelliteUrls.indexOf(url)
         repository.updateDataSourcesSettings(settings.copy(
-            satelliteUrls = settings.satelliteUrls.filterIndexed { i, _ -> i != index },
-            satelliteEnabled = settings.satelliteUrls.indices
-                .filter { it != index }.map { settings.isSatelliteEnabled(it) }
+            satelliteBackupEnabled = false,
+            transceiverBackupEnabled = false
         ))
-        assertTrue(url !in repo().dataSourcesSettings.value.satelliteUrls)
+        val restored = repo().dataSourcesSettings.value
+        assertEquals(false, restored.satelliteBackupEnabled)
+        assertEquals(false, restored.transceiverBackupEnabled)
+        assertEquals(settings.satelliteUrls, restored.satelliteUrls)
+        assertEquals(settings.transceiversUrls, restored.transceiversUrls)
     }
 }
