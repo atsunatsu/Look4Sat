@@ -53,8 +53,9 @@ class IssSupGpSettingsTest {
             .commit()
 
         val first = repo().dataSourcesSettings.value
-        assertEquals(listOf(oldUrl, otherUrl, Sources.ISS_SUPGP_URL), first.satelliteUrls)
-        assertEquals(listOf(false, true, true), first.satelliteEnabled)
+        assertEquals(listOf(oldUrl, otherUrl, Sources.ISS_SUPGP_URL) +
+            Sources.authskinSatelliteDataUrls.values, first.satelliteUrls)
+        assertEquals(listOf(false, true, true, true, true, true), first.satelliteEnabled)
         val second = repo().dataSourcesSettings.value
         assertEquals(1, second.satelliteUrls.count { Sources.isIssSupGpUrl(it) })
         assertFalse(second.isSatelliteEnabled(0))
