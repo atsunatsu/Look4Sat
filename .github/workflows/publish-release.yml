@@ -389,19 +389,17 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.23.3
-          - Add three AuthSkin backup lines each for orbital and transceiver data, enabled independently by default.
-          - Try backup lines only when an enabled primary source fails; stop after the first usable response.
-          - Show separate backup switches and line status in the existing data-source dialog.
-          - Preserve freshest-epoch orbital merging, ISS SupGP and cached radios on partial updates.
-          - Verification: official release workflow runs the unit-test suite (excluding the existing RadioConfigurationSaveTest timeout class) and verifies the APK signing certificate, version and both ARM ABIs.
-
-          ## v4.4.8-ba7opf.23.3
-          - 星历和转发器各新增三条 AuthSkin 备用线路，两个开关默认开启且独立控制。
-          - 已启用的正常源更新失败时才尝试备用线路，首次获得有效数据后停止。
-          - 在原有数据源弹窗分别显示备用开关和线路状态。
-          - 保留最新历元合并、ISS SupGP 及部分更新失败时的本地转发器缓存。
-          - 验证：正式发布流程运行单元测试（排除原有超时的 RadioConfigurationSaveTest 类），并校验 APK 签名证书、版本及两种 ARM ABI。
+          ## v4.4.8-ba7opf.23.4
+          - Restore GridMaster heatmaps from parsed in-memory snapshots when returning to the map or foreground.
+          - Display persisted heatmap data before network revalidation, even when the cache has expired.
+          - Reuse date-band calculations and restore bulk data before reconciling cached grid details.
+          - Preserve the daily 10:00 UTC refresh, manual refresh, rate limits and existing heatmap palette.
+          
+          ## v4.4.8-ba7opf.23.4
+          - 优化 GridMaster 热力图缓存，返回前台或地图页面时复用内存数据。
+          - 优先显示本地磁盘缓存，即使缓存已过期也不必等待网络更新。
+          - 减少日期分级重复计算，优先恢复批量数据，再合并单网格详情。
+          - 保留北京时间 18:00 自动更新、手动更新、API 限流和原有配色。
           RELEASE_NOTES
           )"
           fi
