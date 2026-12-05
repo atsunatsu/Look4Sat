@@ -139,11 +139,17 @@ internal object GridActivityStore {
         } catch (_: Exception) { null }
     }
 
+    // The bulk payload can be displayed before reconciling the detail journal.
+    suspend fun loadCachedRawBulkLatest(context: Context, award: GridActivityAward): GridActivityBulkLatestSnapshot? =
+        rawBulkSnapshots[award] ?: withContext(Dispatchers.IO) {
+            bulkLoadMutex.withLock { readBulk(context, award) }
+        }
+
     // Cache-only path never initiates an HTTP request, even for yesterday's data.
     suspend fun loadCachedBulkLatest(context: Context, award: GridActivityAward): GridActivityBulkLatestSnapshot? =
         withContext(Dispatchers.IO) {
             mergedBulkSnapshots[award]?.let { return@withContext it }
-            val raw = bulkLoadMutex.withLock { readBulk(context, award) }
+            val raw = loadCachedRawBulkLatest(context, award)
             mergeBulkLatest(context, award, raw)
         }
     // Kept in memory for the current process; the append-only journal persists each result cheaply.
@@ -252,8 +258,9 @@ internal object GridActivityStore {
         mergeBulkLatest(context, award, bulk)
     }
 
-    private suspend fun mergeBulkLatest(context: Context, award: GridActivityAward, bulk: GridActivityBulkLatestSnapshot?): GridActivityBulkLatestSnapshot? =
+    private suspend fun mergeBulkLatest(context: Context, award: GridActivityAward, candidate: GridActivityBulkLatestSnapshot?): GridActivityBulkLatestSnapshot? =
         latestCallLoadMutex.withLock {
+            val bulk = rawBulkSnapshots[award] ?: candidate
             val details = loadDetailCache(context, award)
             val merged = bulk?.operatorsByGrid.orEmpty().toMutableMap()
             details.forEach { (grid, entry) ->

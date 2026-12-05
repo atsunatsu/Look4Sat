@@ -102,6 +102,18 @@ internal fun recentActivityTimeBand(date: String?, todayUtcDay: Long): Int? {
     }
 }
 
+/** Many grids share a date; parse/classify each distinct date only once per UTC day. */
+internal fun recentActivityBandsFor(operators: Map<String, GridActivityRecentOperator>, todayUtcDay: Long): Map<String, Int> {
+    val bandsByDate = mutableMapOf<String?, Int?>()
+    return buildMap {
+        operators.forEach { (grid, operator) ->
+            val date = operator.date
+            if (!bandsByDate.containsKey(date)) bandsByDate[date] = recentActivityTimeBand(date, todayUtcDay)
+            bandsByDate[date]?.let { put(grid, it) }
+        }
+    }
+}
+
 private fun utcDayYearsBefore(todayUtcDay: Long, years: Int): Long =
     GregorianCalendar(UTC_TIME_ZONE, Locale.US).run {
         timeInMillis = todayUtcDay * MILLIS_PER_UTC_DAY
