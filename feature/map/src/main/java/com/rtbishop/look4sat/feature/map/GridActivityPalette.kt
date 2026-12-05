@@ -57,11 +57,12 @@ internal fun nextRecentActivityMaxBand(currentMaxBand: Int, selectedBand: Int): 
 
 private const val MILLIS_PER_UTC_DAY = 24L * 60L * 60L * 1000L
 private val UTC_TIME_ZONE: TimeZone = TimeZone.getTimeZone("UTC")
+private val GRID_DATE_PATTERN = Regex("\\d{4}-\\d{2}-\\d{2}")
 
 /** Parse an ISO date as an integer UTC epoch day. Invalid dates return null. */
 internal fun parseGridMasterUtcDate(date: String?): Long? {
     val value = date ?: return null
-    if (!value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return null
+    if (!value.matches(GRID_DATE_PATTERN)) return null
     val year = value.substring(0, 4).toIntOrNull() ?: return null
     val month = value.substring(5, 7).toIntOrNull() ?: return null
     val day = value.substring(8, 10).toIntOrNull() ?: return null
@@ -98,6 +99,18 @@ internal fun recentActivityTimeBand(date: String?, todayUtcDay: Long): Int? {
         lastActiveDay >= utcDayYearsBefore(todayUtcDay, 3) -> 5
         lastActiveDay >= utcDayYearsBefore(todayUtcDay, 10) -> 6
         else -> 7
+    }
+}
+
+/** Many grids share a date; parse/classify each distinct date only once per UTC day. */
+internal fun recentActivityBandsFor(operators: Map<String, GridActivityRecentOperator>, todayUtcDay: Long): Map<String, Int> {
+    val bandsByDate = mutableMapOf<String?, Int?>()
+    return buildMap {
+        operators.forEach { (grid, operator) ->
+            val date = operator.date
+            if (!bandsByDate.containsKey(date)) bandsByDate[date] = recentActivityTimeBand(date, todayUtcDay)
+            bandsByDate[date]?.let { put(grid, it) }
+        }
     }
 }
 

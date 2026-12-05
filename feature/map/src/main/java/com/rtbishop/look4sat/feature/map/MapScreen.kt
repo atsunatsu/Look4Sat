@@ -532,10 +532,6 @@ private fun MapScreen(
     var latestDetailCheckedAtByGrid by remember(activityPreferences) {
         mutableStateOf<Map<String, Long>>(emptyMap())
     }
-    // Bulk last.json data is tagged by award so switching categories cannot leak old calls.
-    var bulkLatestByAward by remember {
-        mutableStateOf<Pair<GridActivityAward, GridActivityBulkLatestSnapshot>?>(null)
-    }
     var gridMasterUtcDay by remember {
         mutableStateOf(System.currentTimeMillis() / GridActivityStore.MILLIS_PER_UTC_DAY)
     }
@@ -546,6 +542,10 @@ private fun MapScreen(
         mutableStateOf(
             GridActivityAward.fromApiCode(activityPreferences.getString("award", "sat"))
         )
+    }
+    // Bulk last.json data is tagged by award so switching categories cannot leak old calls.
+    var bulkLatestByAward by remember {
+        mutableStateOf(GridActivityStore.peekBulkLatest(activityAward)?.let { activityAward to it })
     }
     var showActivitySettings by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -576,7 +576,7 @@ private fun MapScreen(
             delay((nextWake - now).coerceAtLeast(1L))
         }
     }
-    var activitySnapshot by remember { mutableStateOf<GridActivitySnapshot?>(null) }
+    var activitySnapshot by remember { mutableStateOf(GridActivityStore.peekPercentages(activityAward)) }
     var activityLoading by remember { mutableStateOf(false) }
     var activityRefreshSerial by remember { mutableStateOf(0) }
     var activityLoadSerial by remember { mutableStateOf(0) }
@@ -593,16 +593,22 @@ private fun MapScreen(
         val requestedAward = activityAward
         val refreshSerial = activityRefreshSerial
         val force = manualRefreshAward == requestedAward && refreshSerial != handledActivityRefresh
-        // Keep the previous snapshot visible while the daily UTC refresh is in flight.
-        activityLoading = true
+        // Publish even expired disk data before any network or rate-limit wait.
+        activityLoading = activitySnapshot == null
         try {
+            val cached = GridActivityStore.loadCachedPercentages(mapView.context.applicationContext, requestedAward)
+            currentCoroutineContext().ensureActive()
+            if (activityLoadSerial != requestId || activityAward != requestedAward) return@LaunchedEffect
+            if (cached != null) activitySnapshot = cached
+            if (!force && cached != null && GridActivityStore.isCacheFreshForRefreshCycle(cached.downloadedAt, System.currentTimeMillis())) return@LaunchedEffect
+            activityLoading = true
             val loaded = GridActivityStore.load(
                 mapView.context.applicationContext,
                 award = requestedAward,
                 forceRefresh = force
             )
             if (activityLoadSerial == requestId && activityAward == requestedAward) {
-                activitySnapshot = loaded
+                if (loaded != null) activitySnapshot = loaded
                 if (force) handledActivityRefresh = refreshSerial
             }
         } finally {
@@ -648,8 +654,9 @@ private fun MapScreen(
         activityAward = award
         latestOperatorsByGrid = emptyMap()
         latestDetailCheckedAtByGrid = emptyMap()
-        activitySnapshot = null
-        activityLoading = showGridActivity
+        activitySnapshot = GridActivityStore.peekPercentages(award)
+        bulkLatestByAward = GridActivityStore.peekBulkLatest(award)?.let { award to it }
+        activityLoading = showGridActivity && activitySnapshot == null
         activityPreferences.edit().putString("award", award.apiCode).apply()
     }
 
@@ -810,8 +817,22 @@ private fun MapScreen(
         val requestedAward = activityAward
         val refreshSerial = activityRefreshSerial
         val force = manualRefreshAward == requestedAward && refreshSerial != handledBulkRefresh
-        bulkLoading = true
+        bulkLoading = bulkLatestByAward?.first != requestedAward
         try {
+            // Restore cached data before checking freshness or waiting for the network.
+            if (bulkLatestByAward?.first != requestedAward) {
+                val raw = GridActivityStore.peekBulkLatest(requestedAward)
+                    ?: GridActivityStore.loadCachedRawBulkLatest(mapView.context.applicationContext, requestedAward)
+                currentCoroutineContext().ensureActive()
+                if (activityAward != requestedAward) return@LaunchedEffect
+                if (raw != null) bulkLatestByAward = requestedAward to raw
+            }
+            val cached = GridActivityStore.loadCachedBulkLatest(mapView.context.applicationContext, requestedAward)
+            currentCoroutineContext().ensureActive()
+            if (activityAward != requestedAward) return@LaunchedEffect
+            if (cached != null) bulkLatestByAward = requestedAward to cached
+            if (!force && cached != null && GridActivityStore.isCacheFreshForRefreshCycle(cached.downloadedAt, System.currentTimeMillis())) return@LaunchedEffect
+            bulkLoading = true
             val result = GridActivityStore.loadBulkLatest(
                 context = mapView.context.applicationContext,
                 award = requestedAward,
@@ -845,9 +866,7 @@ private fun MapScreen(
     }
     // Convert the cached last.json dates into fixed age bands using today's UTC date.
     val recentActivityBands = remember(bulkLatestOperators, gridMasterUtcDay) {
-        bulkLatestOperators.mapNotNull { (grid, operator) ->
-            recentActivityTimeBand(operator.date, gridMasterUtcDay)?.let { band -> grid to band }
-        }.toMap()
+        recentActivityBandsFor(bulkLatestOperators, gridMasterUtcDay)
     }
     // GridMaster operators are loaded only for the opened grid-detail dialog.
     // Neither the First Callsign overlay nor viewport scrolling triggers per-grid requests.

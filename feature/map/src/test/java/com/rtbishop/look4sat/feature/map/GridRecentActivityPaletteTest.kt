@@ -47,6 +47,19 @@ class GridRecentActivityPaletteTest {
     }
 
     @Test
+    fun bulkBandsPreserveSharedDatesInvalidDatesAndUtcDayTransitions() {
+        val operators = mapOf(
+            "JO31" to GridActivityRecentOperator("A", "2026-11-09"),
+            "OL62" to GridActivityRecentOperator("B", "2026-11-09"),
+            "OL61" to GridActivityRecentOperator("C", null),
+            "OL60" to GridActivityRecentOperator("D", "bad"),
+            "JO32" to GridActivityRecentOperator("E", "2026-11-17")
+        )
+        assertEquals(mapOf("JO31" to 0, "OL62" to 0), recentActivityBandsFor(operators, today))
+        assertEquals(mapOf("JO31" to 1, "OL62" to 1, "JO32" to 0), recentActivityBandsFor(operators, today + 1))
+    }
+
+    @Test
     fun paletteMatchesTheEightRequestedHexColors() {
         assertEquals(0xFFF44336.toInt(), recentActivityTimePaletteColor(0))
         assertEquals(0xFFFF7043.toInt(), recentActivityTimePaletteColor(1))
