@@ -10,13 +10,18 @@ on:
 permissions:
   contents: read
 
+# A newer commit supersedes an older check on the same PR or branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # Keep this job name: the main-branch ruleset requires it.
   android-usb-cat:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      # This repository rejects external Marketplace action references at workflow startup.
-      # Use the runner's preinstalled tools instead of actions/checkout, setup-java or setup-gradle.
+      # Marketplace actions are restricted in this repository.
       - name: Checkout the exact commit
         run: |
           set -euo pipefail
@@ -24,14 +29,126 @@ jobs:
           cd source
           git init
           git remote add origin https://github.com/atsunatsu/Look4Sat.git
-          # For pull_request events, GITHUB_SHA is the event's merge commit.
-          # refs/pull/<number>/merge is mutable and can move while queued CI runs,
-          # causing an unrelated commit to be checked out and the SHA assertion to fail.
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
+      - name: Select checks for changed files
+        id: scope
+        working-directory: source
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # Compare the exact tested merge tree against its event base. Include
+          # deletions and both sides of renames. Manual/firmware runs stay full.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -n "$BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          fi
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          base = os.environ.get("BASE_SHA", "")
+          is_pr = os.environ["GITHUB_EVENT_NAME"] == "pull_request" and bool(base)
+          paths = [os.fsdecode(p) for p in git("diff", "--name-only", "--no-renames", "-z", base, "HEAD").split(b"\0") if p] if is_pr else []
+          features = {"cw", "gridfinder", "map", "mutual", "passes", "radar", "satellites", "settings", "status"}
+          full_tasks = [":core:domain:test", ":core:data:testDebugUnitTest",
+                        ":feature:radar:testDebugUnitTest", ":feature:map:testDebugUnitTest",
+                        ":app:compileDebugKotlin"]
+          tasks = []
+          native = False
+          full = not is_pr
+
+          def add(*items):
+              for item in items:
+                  if item not in tasks:
+                      tasks.append(item)
+
+          def documentation(path):
+              return (
+                  ("/" not in path and path.lower().endswith(".md"))
+                  or (path.startswith("docs/") and path.lower().endswith((".md", ".png", ".jpg", ".jpeg", ".webp")))
+              )
+
+          # XML-only fast path is limited to existing string resources with
+          # unchanged resource structure and format tokens. Added/removed
+          # resource keys, non-text attributes, and other XML require Gradle.
+          def text_only(path):
+              if not re.fullmatch(r"(?:app|core/(?:data|presentation)|feature/[^/]+)/src/main/res/values[^/]*/strings\.xml", path):
+                  return False
+              if not Path(path).is_file():
+                  return False
+              current = ET.parse(path).getroot()  # malformed XML fails the check
+              try:
+                  old = ET.fromstring(git("show", f"{base}:{path}"))
+              except subprocess.CalledProcessError:
+                  return False
+              def shape(element):
+                  # Include format placeholders, including escaped percent and
+                  # Android resource references; changing these needs compilation.
+                  tokens = tuple(sorted(re.findall(r"%[^\s%]*?[a-zA-Z]|%%|@[a-zA-Z0-9_.:/+-]+|\?[a-zA-Z0-9_.:/+-]+", element.text or "")))
+                  return (element.tag, sorted(element.attrib.items()), tokens,
+                          tuple(shape(child) for child in element))
+              return current.tag == "resources" and shape(current) == shape(old)
+
+          for path in paths:
+              print("Changed:", repr(path))
+              if documentation(path):
+                  continue
+              if text_only(path):
+                  continue
+              # Build configuration, native binaries, CI code and unknown paths
+              # conservatively keep the original full check.
+              if not re.fullmatch(r"(?:app|core/(?:data|domain|presentation)|feature/[^/]+)/src/.+", path):
+                  full = True
+                  continue
+              if "/jniLibs/" in path or "/cpp/" in path or path.endswith((".so", ".c", ".cpp", ".h")):
+                  full = True
+                  continue
+              if path.startswith(("app/", "core/domain/", "core/presentation/")):
+                  full = True
+              elif path.startswith("core/data/"):
+                  add(":core:domain:test", ":core:data:testDebugUnitTest", ":app:compileDebugKotlin")
+                  native = True
+              elif path.startswith("feature/"):
+                  module = path.split("/")[1]
+                  if module not in features:
+                      full = True
+                      continue
+                  prefix = f":feature:{module}"
+                  add(f"{prefix}:compileDebugKotlin")
+                  # Existing settings Robolectric suite has known long timeout
+                  # failures. Compile its UI; test other changed feature modules.
+                  if module != "settings":
+                      add(f"{prefix}:testDebugUnitTest")
+                  elif "/src/test/" in path:
+                      full = True
+                  if module in {"cw", "mutual", "radar"}:
+                      add(":feature:radar:testDebugUnitTest")
+                      native = True
+              else:
+                  full = True
+
+          if full:
+              add(*full_tasks)
+              native = True
+          mode = "full" if full else "scoped" if tasks else "static"
+          print(f"Check mode: {mode}; Gradle tasks: {' '.join(tasks) or '(none)'}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"mode={mode}\n")
+              out.write(f"tasks={' '.join(tasks)}\n")
+              out.write(f"native={'true' if native else 'false'}\n")
+          PY
+
       - name: Configure Java 21 from the hosted runner
+        if: steps.scope.outputs.mode != 'static'
         run: |
           set -euo pipefail
           test -n "$JAVA_HOME_21_X64"
@@ -39,30 +156,63 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           "$JAVA_HOME_21_X64/bin/java" -version
 
-      - name: Install Android native components
+      - name: Install missing Android native components when needed
+        if: steps.scope.outputs.native == 'true'
         run: |
           set -euo pipefail
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "ndk;26.1.10909125" "cmake;3.22.1"
+          packages=()
+          [ -f "$ANDROID_HOME/ndk/26.1.10909125/source.properties" ] || packages+=("ndk;26.1.10909125")
+          [ -f "$ANDROID_HOME/cmake/3.22.1/source.properties" ] || packages+=("cmake;3.22.1")
+          if [ "${#packages[@]}" -gt 0 ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            test -x "$SDKMANAGER"
+            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+            "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "${packages[@]}"
+          fi
 
-      - name: Compile Android and run radio reconnect tests
+      - name: Run selected Gradle checks
+        if: steps.scope.outputs.mode != 'static'
         working-directory: source
+        env:
+          GRADLE_TASKS: ${{ steps.scope.outputs.tasks }}
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon :core:domain:test :core:data:testDebugUnitTest :feature:radar:testDebugUnitTest :feature:map:testDebugUnitTest :app:compileDebugKotlin
+          read -r -a tasks <<< "$GRADLE_TASKS"
+          ./gradlew --no-daemon --build-cache "${tasks[@]}"
+
+  # Advisory scanning is independent of the required merge check.
+  code-quality:
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/contrib/cat-l4s-firmware-cw-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - name: Checkout the exact commit
+        run: |
+          set -euo pipefail
+          mkdir source
+          cd source
+          git init
+          git remote add origin https://github.com/atsunatsu/Look4Sat.git
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - name: Run aislop code quality review of PR changes
-        if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/contrib/cat-l4s-firmware-cw-')
-        continue-on-error: true
         working-directory: source
         env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BASE_BRANCH: ${{ github.base_ref || 'main' }}
         run: |
           set -euo pipefail
-          git fetch origin "$BASE_BRANCH" --depth=1
-          npx --yes aislop@latest scan --changes --base "origin/$BASE_BRANCH" --json > "$RUNNER_TEMP/aislop-report.json"
+          if [ -n "$BASE_SHA" ]; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            BASE_REF="$BASE_SHA"
+          else
+            git fetch origin "$BASE_BRANCH" --depth=1
+            BASE_REF="origin/$BASE_BRANCH"
+          fi
+          npx --yes aislop@latest scan --changes --base "$BASE_REF" --json > "$RUNNER_TEMP/aislop-report.json"
           test -s "$RUNNER_TEMP/aislop-report.json"
           python3 -c "import json,os; p=os.environ['RUNNER_TEMP']+'/aislop-report.json'; d=json.load(open(p)); print(json.dumps(d,ensure_ascii=False)[:8000])"
