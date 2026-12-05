@@ -29,6 +29,14 @@ object Sources {
         return normalized.equals(ISS_SUPGP_URL, ignoreCase = true)
     }
 
+    private val authskinHosts = mapOf(
+        "AuthSkin (EdgeOne)" to "https://satellite.api.authskin.xyz",
+        "AuthSkin (SCDN)" to "https://satellite.db.authskin.xyz",
+        "AuthSkin (Origin)" to "https://satellite.authskin.xyz"
+    )
+    val authskinSatelliteDataUrls = authskinHosts.mapValues { (_, host) -> "$host/v1/esoi/csv" }
+    val authskinTransceiversDataUrls = authskinHosts.mapValues { (_, host) -> "$host/v1/transmitters?raw=true" }
+
     // Default TLE sources, aligned with upstream's "most specific to most generic" order:
     // the first source that knows a satellite gets to name it, with the full catalogue
     // (CelesTrak active) as the fallback. Upstream dropped the old CelesTrak category
@@ -46,9 +54,8 @@ object Sources {
         "Classified" to "https://www.mmccants.org/tles/classfd.zip",
         "Amsat" to "https://amsat.org/tle/current/nasabare.txt",
         "All" to "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv",
-        "SatNOGS" to "https://db.satnogs.org/api/tle/?format=3le",
-        "Other" to "" // key for sats filter
-    )
+        "SatNOGS" to "https://db.satnogs.org/api/tle/?format=3le"
+    ) + authskinSatelliteDataUrls + mapOf("Other" to "") // key for sats filter
     // Transceiver sources. Both publish the same SatNOGS-uuid records (measured 2026-10-04:
     // 2760 shared uuids), and the sync keeps the FIRST source's copy for a shared uuid
     // (distinctBy { uuid }). SatNOGS is kept first on purpose: its copies carry the
@@ -59,7 +66,7 @@ object Sources {
     val transceiversDataUrls = mapOf(
         "SatNOGS" to "https://db.satnogs.org/api/transmitters/?format=json&status=active",
         "R4UAB" to "https://r4uab.ru/transmitters.json"
-    )
+    ) + authskinTransceiversDataUrls
     /**
      * Hardcoded AMSAT Live FM satellites (NORAD catnums):
      * SO-50 (27607), ISS ZARYA (25544), AO-123 ASRTU-1 (61781),
