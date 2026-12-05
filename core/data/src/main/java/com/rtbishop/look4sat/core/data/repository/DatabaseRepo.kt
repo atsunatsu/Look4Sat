@@ -108,7 +108,7 @@ class DatabaseRepo(
             Sources.isIssSupGpUrl(url)
         }.map { (rawUrl, result) ->
             val normUrl = normalizeUrl(rawUrl)
-            val entries = result.stream?.let { parseSatelliteStream(normUrl, unwrapIfZipped(normUrl, it)) }.orEmpty()
+            val entries = readSource(rawUrl, result) { parseSatelliteStream(normUrl, unwrapIfZipped(normUrl, it)) }
             // Keep the last good classification on HTTP errors and empty/invalid feeds.
             // Replacing it with an empty list hides otherwise stored satellites.
             if (entries.isNotEmpty()) {
@@ -116,6 +116,15 @@ class DatabaseRepo(
                 importedTypeIds.getOrPut(type) { mutableListOf() }.addAll(entries.map { it.catnum })
             }
             entries
+        }.toMutableList()
+        if (settings.satelliteBackupEnabled && parsedPerSource.any { it.isEmpty() }) {
+            val backup = fetchBackup(Sources.authskinSatelliteDataUrls.values, tleUrls.map { it.second }.toSet()) { url, stream ->
+                parseSatelliteStream(url, stream)
+            }
+            if (backup.isNotEmpty()) {
+                parsedPerSource.add(backup)
+                importedTypeIds.getOrPut(customSourceType) { mutableListOf() }.addAll(backup.map { it.catnum })
+            }
         }
         // Keep GP independent when it is available. On SupGP-only installs,
         // refresh the minimal database ISS record too, so it never ages out
@@ -140,13 +149,17 @@ class DatabaseRepo(
         // source returned valid, non-empty data. Custom records are never pruned.
         val radioSnapshots = radioResults.map { (rawUrl, result) ->
             val normUrl = normalizeUrl(rawUrl)
-            val rows = if (result.code in 200..299) {
-                result.stream?.let { dataParser.parseJSONStream(unwrapIfZipped(normUrl, it)) }.orEmpty()
-                    .filter { it.uuid.isNotBlank() }
-            } else emptyList()
+            val rows = readSource(rawUrl, result) {
+                dataParser.parseJSONStream(unwrapIfZipped(normUrl, it)).filter { radio -> radio.uuid.isNotBlank() }
+            }
             (result.code in 200..299 && rows.isNotEmpty()) to rows
         }
-        val importedRadios = radioSnapshots.flatMap { it.second }.distinctBy { it.uuid }
+        val backupRadios = if (settings.transceiverBackupEnabled && radioSnapshots.any { !it.first }) {
+            fetchBackup(Sources.authskinTransceiversDataUrls.values, radioUrls.map { it.second }.toSet()) { _, stream ->
+                dataParser.parseJSONStream(stream, activeOnly = true).filter { it.uuid.isNotBlank() }
+            }
+        } else emptyList()
+        val importedRadios = (radioSnapshots.flatMap { it.second } + backupRadios).distinctBy { it.uuid }
         val completeRadioSnapshot = radioSnapshots.isNotEmpty() && radioSnapshots.all { it.first }
         if (importedRadios.isNotEmpty()) {
             if (completeRadioSnapshot) localSource.deleteManagedRadios()
@@ -255,6 +268,41 @@ class DatabaseRepo(
         localSource.deleteEntries()
         localSource.deleteRadios()
         setUpdateSuccessful(0L)
+    }
+
+    /** A failed or empty response is not a successful update, even with HTTP 200. */
+    private suspend fun <T> readSource(
+        rawUrl: String,
+        result: NetworkResult,
+        parse: suspend (InputStream) -> List<T>
+    ): List<T> {
+        val rows = try {
+            result.stream?.use { stream ->
+                if (result.code in 200..299) parse(stream) else emptyList()
+            }.orEmpty()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val code = if (result.code in 200..299 && rows.isEmpty()) 422 else result.code
+        settingsRepo.updateDataSourcesStatus(settingsRepo.dataSourcesStatus.value + (rawUrl to code))
+        return rows
+    }
+
+    /** Try the three mirrors in order, stopping at the first usable response. */
+    private suspend fun <T> fetchBackup(
+        urls: Collection<String>,
+        alreadyRequested: Set<String>,
+        parse: suspend (String, InputStream) -> List<T>
+    ): List<T> {
+        for (url in urls) {
+            if (url in alreadyRequested) continue
+            val result = remoteSource.getNetworkStream(url, 10_000L)
+            val rows = readSource(url, result) { parse(url, it) }
+            if (rows.isNotEmpty()) return rows
+        }
+        return emptyList()
     }
 
     private fun normalizeUrl(url: String): String =
