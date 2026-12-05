@@ -54,8 +54,9 @@ object Sources {
         "Classified" to "https://www.mmccants.org/tles/classfd.zip",
         "Amsat" to "https://amsat.org/tle/current/nasabare.txt",
         "All" to "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv",
-        "SatNOGS" to "https://db.satnogs.org/api/tle/?format=3le"
-    ) + authskinSatelliteDataUrls + mapOf("Other" to "") // key for sats filter
+        "SatNOGS" to "https://db.satnogs.org/api/tle/?format=3le",
+        "Other" to "" // key for sats filter
+    )
     // Transceiver sources. Both publish the same SatNOGS-uuid records (measured 2026-10-04:
     // 2760 shared uuids), and the sync keeps the FIRST source's copy for a shared uuid
     // (distinctBy { uuid }). SatNOGS is kept first on purpose: its copies carry the
@@ -66,7 +67,7 @@ object Sources {
     val transceiversDataUrls = mapOf(
         "SatNOGS" to "https://db.satnogs.org/api/transmitters/?format=json&status=active",
         "R4UAB" to "https://r4uab.ru/transmitters.json"
-    ) + authskinTransceiversDataUrls
+    )
     /**
      * Hardcoded AMSAT Live FM satellites (NORAD catnums):
      * SO-50 (27607), ISS ZARYA (25544), AO-123 ASRTU-1 (61781),
