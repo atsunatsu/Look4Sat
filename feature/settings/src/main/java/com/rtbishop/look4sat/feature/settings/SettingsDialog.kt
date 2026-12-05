@@ -736,14 +736,7 @@ private fun BackupSourceSettings(
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Medium)
-                Text(
-                    stringResource(R.string.prefs_backup_source_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = onEnabled)
         }
         if (enabled) {
