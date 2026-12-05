@@ -410,12 +410,64 @@ class DatabaseRepoTest {
         assertTrue("stale records are dropped only after full success", "cachedB" !in source.radioIds)
     }
 
+    @Test
+    fun `healthy primary feeds do not request automatic backups`() = runTest(dispatcher) {
+        val sat = "https://example.com/sat.csv"
+        val tx = "https://example.com/radio.json"
+        val remote = FakeRemoteSource().apply {
+            networkStreams[sat] = { validCsvStream() }
+            networkStreams[tx] = { radioJson("primary") }
+        }
+        val settings = FakeSettingsRepo(DataSourcesSettings(listOf(sat), listOf(tx)))
+        DatabaseRepo(dispatcher, dataParser, FakeLocalSource(), remote, settings).updateFromRemote()
+        assertEquals(setOf(sat, tx), remote.requestedUrls.toSet())
+    }
+
+    @Test
+    fun `backup lines stop after first valid response and filter inactive radios`() = runTest(dispatcher) {
+        val sat = "https://example.com/sat.csv"
+        val tx = "https://example.com/radio.json"
+        val sats = Sources.authskinSatelliteDataUrls.values.toList()
+        val radios = Sources.authskinTransceiversDataUrls.values.toList()
+        val remote = FakeRemoteSource().apply {
+            networkStreams[sat] = { "invalid".byteInputStream() }
+            networkStreams[sats[1]] = { validCsvStream() }
+            networkStreams[radios[0]] = { radioJson("active", "active") }
+        }
+        val local = FakeLocalSource()
+        val settings = FakeSettingsRepo(DataSourcesSettings(listOf(sat), listOf(tx)))
+        DatabaseRepo(dispatcher, dataParser, local, remote, settings).updateFromRemote()
+        assertEquals(sats.take(2), remote.requestedUrls.filter { it in sats })
+        assertEquals(radios.take(1), remote.requestedUrls.filter { it in radios })
+        assertEquals(422, settings.dataSourcesStatus.value[sat])
+        assertEquals(200, settings.dataSourcesStatus.value[sats[1]])
+        assertTrue(local.insertedEntries.any { it.catnum == 25544 })
+        assertTrue("active" in local.radioIds)
+        assertEquals(0, local.managedRadioDeletes)
+        val inactive = dataParser.parseJSONStream(radioJson("inactive", "inactive"), activeOnly = true)
+        assertTrue(inactive.isEmpty())
+    }
+
+    @Test
+    fun `backup switches are independent`() = runTest(dispatcher) {
+        val sat = "https://example.com/sat.csv"
+        val tx = "https://example.com/radio.json"
+        val remote = FakeRemoteSource()
+        val settings = FakeSettingsRepo(DataSourcesSettings(
+            listOf(sat), listOf(tx), satelliteBackupEnabled = false
+        ))
+        DatabaseRepo(dispatcher, dataParser, FakeLocalSource(), remote, settings).updateFromRemote()
+        assertTrue(remote.requestedUrls.none { it in Sources.authskinSatelliteDataUrls.values })
+        assertEquals(Sources.authskinTransceiversDataUrls.values.toList(),
+            remote.requestedUrls.filter { it in Sources.authskinTransceiversDataUrls.values })
+    }
+
     private fun radio(uuid: String): SatRadio = SatRadio(
         uuid, uuid, true, 145800000, null, "FM", null, null, null, false, 25544
     )
 
-    private fun radioJson(uuid: String): InputStream = """
-        [{"uuid":"$uuid","description":"$uuid","alive":true,"downlink_low":145800000,
+    private fun radioJson(uuid: String, status: String = "active"): InputStream = """
+        [{"uuid":"$uuid","description":"$uuid","status":"$status","alive":true,"downlink_low":145800000,
           "downlink_high":null,"mode":"FM","uplink_low":null,"uplink_high":null,
           "uplink_mode":null,"invert":false,"norad_cat_id":25544}]
     """.trimIndent().byteInputStream()
