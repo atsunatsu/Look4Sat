@@ -155,7 +155,6 @@
     <string name="radar_log_pass_aos">AOS %1$s</string>
     <string name="radar_log_pass_estimated">~%1$s (estimated from QSO times)</string>
     <string name="radar_log_pass_summary">%1$d QSOs · %2$s</string>
-    <string name="radar_log_satellite_pass_summary">%1$d passes · %2$d QSOs</string>
     <string name="radar_log_pass_selection_count">%1$d of %2$d selected</string>
     <string name="radar_log_generate_selected">Generate text</string>
     <string name="radar_log_upload_wavelog">Upload Wavelog</string>
