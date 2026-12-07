@@ -519,7 +519,16 @@ private fun QsoPassSelectionDialog(
                         .heightIn(max = 340.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    groups.forEach { satellite ->
+                    if (groups.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.radar_log_no_recent_qsos),
+                                modifier = Modifier.padding(vertical = 16.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp
+                            )
+                        }
+                    } else groups.forEach { satellite ->
                         item(key = "satellite:${satellite.id}") {
                             Column(
                                 modifier = Modifier
