@@ -50,6 +50,7 @@ data class AmSatUploadUiState(
     val callsign: String = "",
     val gridSquare: String = "",
     val observationTimeUtcMillis: Long = System.currentTimeMillis(),
+    val isObservationTimeCustom: Boolean = false,
     val isSubmitting: Boolean = false,
     val isConfirmingSubmit: Boolean = false,
     val message: String? = null,
@@ -145,6 +146,11 @@ class SatStatusViewModel(
                         isExpanded = true,
                         callsign = upload.callsign.ifBlank { storedCallsign },
                         gridSquare = upload.gridSquare.ifBlank { defaultGrid },
+                        observationTimeUtcMillis = if (upload.isObservationTimeCustom) {
+                            upload.observationTimeUtcMillis
+                        } else {
+                            System.currentTimeMillis()
+                        },
                         message = null,
                         error = null
                     )
@@ -179,6 +185,7 @@ class SatStatusViewModel(
             it.copy(
                 upload = it.upload.copy(
                     observationTimeUtcMillis = utcMillis,
+                    isObservationTimeCustom = true,
                     isConfirmingSubmit = false,
                     message = null,
                     error = null
@@ -188,7 +195,17 @@ class SatStatusViewModel(
     }
 
     fun resetUploadObservationTime() {
-        setUploadObservationTime(System.currentTimeMillis())
+        _uiState.update {
+            it.copy(
+                upload = it.upload.copy(
+                    observationTimeUtcMillis = System.currentTimeMillis(),
+                    isObservationTimeCustom = false,
+                    isConfirmingSubmit = false,
+                    message = null,
+                    error = null
+                )
+            )
+        }
     }
 
     fun requestSubmitConfirmation() {
