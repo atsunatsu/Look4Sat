@@ -249,7 +249,7 @@ fun LogPage(
                                 .toSet()
                             showPostPassPicker = true
                         },
-                        enabled = allPostPasses.isNotEmpty(),
+                        enabled = records.isNotEmpty(),
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.radar_log_generate_post), fontSize = 13.sp) }
                     OutlinedButton(
