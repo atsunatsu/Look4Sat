@@ -93,6 +93,40 @@ class QsoPostPassesTest {
     }
 
     @Test
+    fun recentPostFilterIncludesTheTwelveHourBoundaryAndExcludesOlderOrFutureQsos() {
+        val now = 50_000_000L
+        val boundary = now - QSO_POST_LOOKBACK_MILLIS
+        val records = listOf(
+            qso(boundary - 1L),
+            qso(boundary),
+            qso(now),
+            qso(now + 1L)
+        )
+
+        val filtered = filterRecentQsoRecords(records, now)
+
+        assertEquals(listOf(boundary, now), filtered.map { it.startUtcMillis })
+    }
+
+    @Test
+    fun oldQsoInAPartiallyRecentPassIsNotIncludedInTheGeneratedSelection() {
+        val now = 80_000_000L
+        val aos = now - QSO_POST_LOOKBACK_MILLIS - 5L * 60_000L
+        val filtered = filterRecentQsoRecords(
+            listOf(
+                qso(aos + 60_000L, aos, "OLD1"),
+                qso(now - 60_000L, aos, "NEW1")
+            ),
+            now
+        )
+
+        val passes = groupQsoRecordsByPass(filtered)
+
+        assertEquals(1, passes.size)
+        assertEquals(listOf("NEW1"), passes.single().records.map { it.theirCallsign })
+    }
+
+    @Test
     fun newestPassAppearsFirst() {
         val groups = groupQsoRecordsByPass(
             listOf(
