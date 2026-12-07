@@ -122,6 +122,7 @@ class SettingsRepo(
     private val keySatelliteEnabled = "satelliteEnabled"
     private val keyTransceiversEnabled = "transceiversEnabled"
     private val keySatnogsTleSourceMigration = "satnogsTleSourceMigration"
+    private val keySatnogsOrbitalSourceMigration = "satnogsOrbitalSourceMigration"
     private val keyAutoTleSourceMigration = "autoTleSourceMigration"
     private val keyIssSupGpSourceMigration = "issSupGpSourceMigration"
     private val keySatelliteBackupEnabled = "satelliteBackupEnabled"
@@ -1048,6 +1049,7 @@ class SettingsRepo(
             putString(keySatelliteEnabled, normalized.satelliteEnabled.joinToString(separatorComma))
             putString(keyTransceiversEnabled, normalized.transceiversEnabled.joinToString(separatorComma))
             putBoolean(keySatnogsTleSourceMigration, true)
+            putBoolean(keySatnogsOrbitalSourceMigration, true)
             putBoolean(keyAutoTleSourceMigration, true)
             putBoolean(keyIssSupGpSourceMigration, true)
             putBoolean(keySatelliteBackupEnabled, normalized.satelliteBackupEnabled)
@@ -1062,7 +1064,7 @@ class SettingsRepo(
             defaultUrls = Sources.satelliteDataUrls.values.filter { it.isNotBlank() },
             legacyEnabledKey = keyUseCustomTle,
             legacyUrlKey = keyTleUrl
-        ).migrateSatnogsTleSource().migrateAutoTleSources().migrateIssSupGpSource(),
+        ).migrateSatnogsOrbitalSource().migrateSatnogsTleSource().migrateAutoTleSources().migrateIssSupGpSource(),
         transceiversUrls = getDataSourceUrls(
             key = keyTransceiversUrls,
             defaultUrls = Sources.transceiversDataUrls.values.filter { it.isNotBlank() },
@@ -1108,6 +1110,39 @@ class SettingsRepo(
         } else {
             defaultUrls
         }
+    }
+
+    /** Replace the retired built-in in place, without enabling disabled sources. */
+    private fun List<String>.migrateSatnogsOrbitalSource(): List<String> {
+        if (preferences.getBoolean(keySatnogsOrbitalSourceMigration, false)) return this
+        val old = Sources.SATNOGS_LEGACY_TLE_URL
+        val replacement = Sources.SATNOGS_ORBITAL_URL
+        if (!containsSourceUrl(old)) {
+            preferences.edit { putBoolean(keySatnogsOrbitalSourceMigration, true) }
+            return this
+        }
+        val existingNew = indexOfFirst { isSameSourceUrl(it, replacement) }
+        val flags = alignFlags(this, readEnabledFlags(keySatelliteEnabled))
+        val urls = mutableListOf<String>()
+        val enabled = mutableListOf<Boolean>()
+        var replaced = false
+        forEachIndexed { index, url ->
+            if (isSameSourceUrl(url, old)) {
+                // If the user already configured the new endpoint, keep that row and its flag.
+                if (existingNew >= 0 || replaced) return@forEachIndexed
+                urls.add(replacement)
+                replaced = true
+            } else {
+                urls.add(url)
+            }
+            enabled.add(flags[index])
+        }
+        preferences.edit {
+            putString(keySatelliteUrls, urls.joinToString(separatorUrl))
+            putString(keySatelliteEnabled, enabled.joinToString(separatorComma))
+            putBoolean(keySatnogsOrbitalSourceMigration, true)
+        }
+        return urls
     }
 
     private fun List<String>.migrateSatnogsTleSource(): List<String> {

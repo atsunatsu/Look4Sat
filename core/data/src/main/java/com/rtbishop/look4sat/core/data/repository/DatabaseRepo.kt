@@ -311,9 +311,26 @@ class DatabaseRepo(
     private suspend fun parseSatelliteStream(url: String, stream: InputStream): List<OrbitalData> {
         val bufferedStream = stream.buffered()
         return when {
+            hasOmmJsonHint(url) || looksLikeJson(bufferedStream) -> dataParser.parseOmmJsonStream(bufferedStream)
             hasCsvHint(url) || looksLikeCsv(bufferedStream) -> dataParser.parseCSVStream(bufferedStream)
             else -> dataParser.parseTLEStream(bufferedStream)
         }
+    }
+
+    private fun hasOmmJsonHint(url: String): Boolean =
+        url.contains("format=omm-json", ignoreCase = true) ||
+            url.endsWith(".json", ignoreCase = true) ||
+            url.endsWith(".json.zip", ignoreCase = true)
+
+    private fun looksLikeJson(stream: InputStream): Boolean {
+        if (!stream.markSupported()) return false
+        stream.mark(4096)
+        val preview = ByteArray(4096)
+        val length = stream.read(preview)
+        stream.reset()
+        if (length <= 0) return false
+        val first = preview.decodeToString(0, length).removePrefix("\uFEFF").trimStart().firstOrNull()
+        return first == '[' || first == '{'
     }
 
     private fun hasCsvHint(url: String): Boolean {

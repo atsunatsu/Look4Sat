@@ -197,15 +197,28 @@ class DatabaseRepoTest {
     }
 
     @Test
-    fun `remote update imports satellites from real SatNOGS TLE source`() = runTest(dispatcher) {
+    fun `remote update imports SatNOGS OMM JSON and merges Alpha-5 IDs`() = runTest(dispatcher) {
         val satnogsUrl = Sources.satelliteDataUrls.getValue("SatNOGS")
         val localSource = FakeLocalSource()
         val remoteSource = FakeRemoteSource().apply {
-            networkStreams[satnogsUrl] = { jamxTleStream() }
+            networkStreams[satnogsUrl] = {
+                val epoch = LocalDate.now(ZoneOffset.UTC).toString()
+                val row = """{"OBJECT_NAME":"SO-131","NORAD_CAT_ID":101101,"EPOCH":"${epoch}T12:00:00Z","MEAN_MOTION":15.0,"ECCENTRICITY":0.001,"INCLINATION":51.0,"RA_OF_ASC_NODE":100.0,"ARG_OF_PERICENTER":200.0,"MEAN_ANOMALY":300.0,"BSTAR":0.0001,"MEAN_MOTION_DOT":0.00001}"""
+                "[$row,${row.replace("SO-131", "SO-132").replace("101101", "101102")}]".byteInputStream()
+            }
+            networkStreams["https://example.com/legacy.txt"] = {
+                val tle1 = "1 25544C 98067A   26320.50000000  .00077894  00000+0  13883-2 0    11"
+                val tle2 = "2 25544  51.6326 266.3575 0007583  31.4086 350.5637 15.49405157    15"
+                listOf("A1101", "A1102").joinToString("\n") { id ->
+                    "Legacy $id\n" + tle1.replaceRange(2, 7, id)
+                        .replaceRange(18, 32, "$todayEpoch.10000000") + "\n" +
+                        tle2.replaceRange(2, 7, id)
+                }.byteInputStream()
+            }
         }
         val settingsRepo = FakeSettingsRepo(
             dataSources = DataSourcesSettings(
-                satelliteUrls = listOf(satnogsUrl),
+                satelliteUrls = listOf(satnogsUrl, "https://example.com/legacy.txt"),
                 transceiversUrls = emptyList()
             )
         )
@@ -213,8 +226,12 @@ class DatabaseRepoTest {
 
         repository.updateFromRemote()
 
-        assertTrue(localSource.insertedEntries.any { it.name == "JAMX-0825b" && it.catnum == 98248 })
-        assertEquals(listOf(98248), settingsRepo.satelliteTypeIdsByType["SatNOGS"])
+        assertEquals(listOf(101101, 101102), localSource.insertedEntries.map { it.catnum }.sorted())
+        assertEquals(listOf("SO-131", "SO-132"), localSource.insertedEntries.sortedBy { it.catnum }.map { it.name })
+        assertTrue(localSource.insertedEntries.all { it.meanmo == 15.0 })
+        assertEquals(listOf(101101, 101102), settingsRepo.satelliteTypeIdsByType["SatNOGS"])
+        assertTrue(localSource.insertedEntries.single { it.catnum == 101101 }.catnum in Sources.amSatFmCatnums)
+        assertTrue(localSource.insertedEntries.single { it.catnum == 101102 }.catnum in Sources.amSatLinearCatnums)
     }
 
     @Test

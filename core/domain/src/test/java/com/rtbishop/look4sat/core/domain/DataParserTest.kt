@@ -206,6 +206,27 @@ class DataParserTest {
     }
 
     @Test
+    fun `OMM JSON supports six digit IDs and skips malformed records`() = runTest(testDispatcher) {
+        val row = """{"OBJECT_NAME":"SO-131","NORAD_CAT_ID":101101,"EPOCH":"2024-02-29T12:00:00.000000Z","MEAN_MOTION":15.0,"ECCENTRICITY":0.001,"INCLINATION":51.0,"RA_OF_ASC_NODE":100.0,"ARG_OF_PERICENTER":200.0,"MEAN_ANOMALY":300.0,"BSTAR":0.0001,"MEAN_MOTION_DOT":0.00001}"""
+        val second = row.replace("SO-131", "SO-132").replace("101101", "\"101102\"")
+            .replace("12:00:00.000000Z", "20:00:00+08:00")
+        val entries = dataParser.parseOmmJsonStream(
+            "[$row,{},$second,${row.replace("101101", "-1")}]".byteInputStream()
+        )
+        assertEquals(listOf(101101, 101102), entries.map { it.catnum })
+        assertEquals(listOf(24060.5, 24060.5), entries.map { it.epoch })
+        assertEquals(15.0, entries[0].meanmo, 0.0)
+        assertEquals(0.001, entries[0].eccn, 0.0)
+        assertEquals(51.0, entries[0].incl, 0.0)
+        assertEquals(100.0, entries[0].raan, 0.0)
+        assertEquals(200.0, entries[0].argper, 0.0)
+        assertEquals(300.0, entries[0].meanan, 0.0)
+        assertEquals(0.0001, entries[0].bstar, 0.0)
+        assertEquals(0.00001, entries[0].ndot, 0.0)
+        assertTrue(dataParser.parseOmmJsonStream("not json".byteInputStream()).isEmpty())
+    }
+
+    @Test
     fun `Live satellite filters use the new catalog IDs`() {
         assertTrue(101101 in Sources.amSatFmCatnums)
         assertFalse(98205 in Sources.amSatFmCatnums)

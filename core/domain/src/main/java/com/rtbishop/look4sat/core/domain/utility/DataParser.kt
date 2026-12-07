@@ -27,6 +27,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import java.io.InputStream
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import kotlin.math.pow
 
 class DataParser(private val dispatcher: CoroutineDispatcher) {
@@ -48,6 +51,48 @@ class DataParser(private val dispatcher: CoroutineDispatcher) {
             .filter { it.size == 3 && it[1].startsWith("1") && it[2].startsWith("2") }
             .mapNotNull { parseTLE(it) }
     }
+
+    /** Flat CCSDS OMM JSON (SatNOGS orbital API, CelesTrak GP JSON). */
+    suspend fun parseOmmJsonStream(stream: InputStream): List<OrbitalData> = withContext(dispatcher) {
+        val root = runCatching {
+            json.parseToJsonElement(stream.bufferedReader().readText().removePrefix("\uFEFF"))
+        }.getOrNull()
+        when (root) {
+            is JsonArray -> root.mapNotNull { (it as? JsonObject)?.let(::parseOmm) }
+            is JsonObject -> listOfNotNull(parseOmm(root))
+            else -> emptyList()
+        }
+    }
+
+    private fun parseOmm(row: JsonObject): OrbitalData? = runCatching {
+        fun field(key: String): String =
+            (row[key] as? JsonPrimitive)?.content ?: error("Missing OMM field: $key")
+        fun number(key: String): Double = field(key).toDouble().also { require(it.isFinite()) }
+        val timestamp = field("EPOCH")
+        // OMM timestamps without an explicit offset are UTC; accept Z and ISO offsets too.
+        val utc = runCatching {
+            OffsetDateTime.parse(timestamp).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()
+        }.getOrElse { LocalDateTime.parse(timestamp) }
+        require(utc.year in 1957..2056) // YYDDD epoch convention of the existing propagator.
+        val epoch = (utc.year % 100) * 1000 + utc.dayOfYear +
+            utc.toLocalTime().toNanoOfDay() / 86_400_000_000_000.0
+        val catnum = field("NORAD_CAT_ID").toInt().also { require(it > 0) }
+        OrbitalData(
+            name = field("OBJECT_NAME").trim().removePrefix("0 ").also {
+                require(it.isNotBlank() && it != "null")
+            },
+            epoch = epoch,
+            meanmo = number("MEAN_MOTION").also { require(it > 0) },
+            eccn = number("ECCENTRICITY").also { require(it >= 0 && it < 1) },
+            incl = number("INCLINATION").also { require(it in 0.0..180.0) },
+            raan = number("RA_OF_ASC_NODE"),
+            argper = number("ARG_OF_PERICENTER"),
+            meanan = number("MEAN_ANOMALY"),
+            catnum = catnum,
+            bstar = number("BSTAR"),
+            ndot = number("MEAN_MOTION_DOT")
+        )
+    }.onFailure { println("OMM JSON parsing exception: $it") }.getOrNull()
 
     suspend fun parseJSONStream(stream: InputStream, activeOnly: Boolean = false): List<SatRadio> = withContext(dispatcher) {
         runCatching {
