@@ -389,15 +389,17 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.23.5
-          - Switch the default SatNOGS orbital source from TLE to OMM JSON, including six-digit NORAD IDs.
-          - Migrate the old default URL without changing source order or enabled settings. Existing TLE and CSV sources remain supported.
-          - No changes to transponder data or LoTW support.
+          ## v4.4.8-ba7opf.23.6
+          - Add multi-pass QSO post generation, with pass selection across multiple satellites.
+          - Show passes with QSO activity in the last 12 hours and retain every QSO in each qualifying pass.
+          - Save pass AOS for new QSOs; estimate legacy pass boundaries using a 30-minute inactivity gap.
+          - Simplify the pass-selection dialog and generated post text.
 
-          ## v4.4.8-ba7opf.23.5
-          - SatNOGS 默认星历源切换到 OMM JSON，支持六位 NORAD 编号。
-          - 自动迁移旧的默认地址，保留来源顺序和开关状态；其他 TLE、CSV 来源照常使用。
-          - 不改动转发器数据或 LoTW 支持。
+          ## v4.4.8-ba7opf.23.6
+          - 通联文本支持跨卫星选择多个过境，合并生成一份记录。
+          - 最近 12 小时内有通联的过境整段保留，不拆分、不丢弃较早的通联。
+          - 新通联保存过境 AOS；旧记录按 30 分钟无通联间隔估算过境。
+          - 精简过境选择弹窗和生成文本，移除重复说明及统计信息。
           RELEASE_NOTES
           )"
           fi
