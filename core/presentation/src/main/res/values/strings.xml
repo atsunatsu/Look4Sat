@@ -149,7 +149,8 @@
     <string name="radar_log_generate_post">Generate QSO post</string>
     <string name="radar_log_no_qsos_in_pass">No QSOs in this pass. Use Generate QSO post to select earlier passes.</string>
     <string name="radar_log_select_passes_title">Select passes</string>
-    <string name="radar_log_select_passes_hint">Choose passes to combine into one QSO post.</string>
+    <string name="radar_log_select_passes_hint">Choose passes with QSOs from the last 12 hours to combine into one QSO post.</string>
+    <string name="radar_log_no_recent_qsos">No QSOs in the last 12 hours.</string>
     <string name="radar_log_select_all_passes">Select all</string>
     <string name="radar_log_clear_pass_selection">Clear selection</string>
     <string name="radar_log_pass_aos">AOS %1$s</string>
