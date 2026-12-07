@@ -48,7 +48,9 @@ internal fun groupQsoRecordsByPass(records: List<QsoRecord>): List<QsoPostPass> 
         }
     }
 
-    val legacyRecords = ordered.filter { it.passAosUtcMillis == null || it.passAosUtcMillis <= 0L }
+    val legacyRecords = ordered.filter { record ->
+        record.passAosUtcMillis?.let { it <= 0L } ?: true
+    }
     val unassignedLegacy = mutableListOf<QsoRecord>()
     legacyRecords.forEach { record ->
         val matchingAos = knownGroups.keys
