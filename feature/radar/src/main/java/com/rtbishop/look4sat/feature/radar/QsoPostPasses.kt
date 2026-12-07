@@ -39,17 +39,22 @@ internal data class QsoPostSatellite(
 internal const val QSO_POST_LOOKBACK_MILLIS = 12L * 60L * 60L * 1000L
 
 /**
- * Keep only QSOs in the rolling 12-hour window ending at [nowUtcMillis].
- * Filter individual records before pass grouping so older contacts in a partially
- * overlapping pass are not accidentally included in the generated post.
+ * Keep complete passes that contain at least one QSO in the rolling 12-hour window
+ * ending at [nowUtcMillis]. Once a pass qualifies, all of its QSOs are retained,
+ * including contacts earlier than the window start.
  */
-internal fun filterRecentQsoRecords(
-    records: List<QsoRecord>,
+internal fun filterQsoPostSatellitesByRecentActivity(
+    satellites: List<QsoPostSatellite>,
     nowUtcMillis: Long,
     lookbackMillis: Long = QSO_POST_LOOKBACK_MILLIS
-): List<QsoRecord> {
+): List<QsoPostSatellite> {
     val windowStart = nowUtcMillis - lookbackMillis
-    return records.filter { it.startUtcMillis in windowStart..nowUtcMillis }
+    return satellites.mapNotNull { satellite ->
+        val recentPasses = satellite.passes.filter { pass ->
+            pass.records.any { it.startUtcMillis in windowStart..nowUtcMillis }
+        }
+        satellite.copy(passes = recentPasses).takeIf { it.passes.isNotEmpty() }
+    }
 }
 
 private const val LEGACY_PASS_GAP_MILLIS = 30L * 60L * 1000L
