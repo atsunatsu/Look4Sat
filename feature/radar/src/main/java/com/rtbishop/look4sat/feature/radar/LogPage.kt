@@ -267,6 +267,7 @@ fun LogPage(
 
     if (showPostPassPicker) {
         QsoPassSelectionDialog(
+            satelliteName = satName,
             groups = postPasses,
             selectedIds = selectedPostPassIds,
             onToggle = { id ->
@@ -468,6 +469,7 @@ private fun LogRecordRow(
 
 @Composable
 private fun QsoPassSelectionDialog(
+    satelliteName: String,
     groups: List<QsoPostPass>,
     selectedIds: Set<String>,
     onToggle: (String) -> Unit,
@@ -483,6 +485,11 @@ private fun QsoPassSelectionDialog(
         title = { SheetDialogTitle(stringResource(R.string.radar_log_select_passes_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    satelliteName,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Text(
                     stringResource(R.string.radar_log_select_passes_hint),
                     fontSize = 13.sp,
