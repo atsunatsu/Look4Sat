@@ -553,6 +553,7 @@ private fun AmSatUploadPanel(
                             { _, year, month, dayOfMonth ->
                                 val updated = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                                     timeInMillis = upload.observationTimeUtcMillis
+                                    set(Calendar.DAY_OF_MONTH, 1)
                                     set(Calendar.YEAR, year)
                                     set(Calendar.MONTH, month)
                                     set(Calendar.DAY_OF_MONTH, dayOfMonth)
