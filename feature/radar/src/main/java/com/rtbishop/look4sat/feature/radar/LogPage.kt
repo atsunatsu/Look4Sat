@@ -537,15 +537,6 @@ private fun QsoPassSelectionDialog(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
-                                Text(
-                                    stringResource(
-                                        R.string.radar_log_satellite_pass_summary,
-                                        satellite.passes.size,
-                                        satellite.passes.sumOf { it.records.size }
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
                         items(satellite.passes, key = { it.id }) { pass ->
