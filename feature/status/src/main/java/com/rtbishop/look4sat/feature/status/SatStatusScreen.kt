@@ -21,6 +21,7 @@ package com.rtbishop.look4sat.feature.status
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -510,6 +512,11 @@ private fun AmSatUploadPanel(
     onRequestSubmitReport: () -> Unit
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val observationTimeButtonBorder = BorderStroke(
+        width = 1.dp,
+        color = if (colorScheme.surface.luminance() < 0.5f) colorScheme.tertiary else colorScheme.outline
+    )
     val options = remember(statusName) {
         if (statusName.startsWith("ISS")) UPLOAD_OPTIONS else UPLOAD_OPTIONS.filter { it.apiValue != AMSAT_REPORT_CREW_ACTIVE }
     }
@@ -545,6 +552,7 @@ private fun AmSatUploadPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedButton(
+                    border = observationTimeButtonBorder,
                     onClick = {
                         val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                             timeInMillis = upload.observationTimeUtcMillis
@@ -580,6 +588,7 @@ private fun AmSatUploadPanel(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedButton(
+                    border = observationTimeButtonBorder,
                     onClick = {
                         val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                             timeInMillis = upload.observationTimeUtcMillis
@@ -606,7 +615,10 @@ private fun AmSatUploadPanel(
                     Text(formatUtcTimeForUpload(upload.observationTimeUtcMillis), maxLines = 1)
                 }
             }
-            OutlinedButton(onClick = onResetObservationTime) {
+            OutlinedButton(
+                onClick = onResetObservationTime,
+                border = observationTimeButtonBorder
+            ) {
                 Text(stringResource(R.string.amsat_upload_now), maxLines = 1)
             }
         }
