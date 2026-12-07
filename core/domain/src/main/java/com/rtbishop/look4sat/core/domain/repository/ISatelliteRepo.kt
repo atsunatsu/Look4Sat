@@ -18,6 +18,7 @@
 package com.rtbishop.look4sat.core.domain.repository
 
 import com.rtbishop.look4sat.core.domain.model.NominalFrequencies
+import com.rtbishop.look4sat.core.domain.logbook.satelliteIdentity
 import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.GeoPos
 import com.rtbishop.look4sat.core.domain.predict.OrbitalObject
@@ -66,6 +67,10 @@ interface ISatelliteRepo {
 
     /** Fetch radio transceivers for a satellite by its catalog number. */
     suspend fun getRadiosWithId(id: Int): List<SatRadio>
+
+    /** Resolve a satellite orbit even when it is not in the current selection. */
+    suspend fun getOrbitalObjectByName(name: String): OrbitalObject? =
+        satellites.value.firstOrNull { satelliteIdentity(it.data.name) == satelliteIdentity(name) }
 
     /**
      * Nominal (no Doppler) uplink/downlink of the transceiver a contact on [name] is made
