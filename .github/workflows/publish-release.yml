@@ -389,17 +389,15 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.23.4
-          - Restore GridMaster heatmaps from parsed in-memory snapshots when returning to the map or foreground.
-          - Display persisted heatmap data before network revalidation, even when the cache has expired.
-          - Reuse date-band calculations and restore bulk data before reconciling cached grid details.
-          - Preserve the daily 10:00 UTC refresh, manual refresh, rate limits and existing heatmap palette.
-          
-          ## v4.4.8-ba7opf.23.4
-          - 优化 GridMaster 热力图缓存，返回前台或地图页面时复用内存数据。
-          - 优先显示本地磁盘缓存，即使缓存已过期也不必等待网络更新。
-          - 减少日期分级重复计算，优先恢复批量数据，再合并单网格详情。
-          - 保留北京时间 18:00 自动更新、手动更新、API 限流和原有配色。
+          ## v4.4.8-ba7opf.23.5
+          - Switch the default SatNOGS orbital source from TLE to OMM JSON, including six-digit NORAD IDs.
+          - Migrate the old default URL without changing source order or enabled settings. Existing TLE and CSV sources remain supported.
+          - No changes to transponder data or LoTW support.
+
+          ## v4.4.8-ba7opf.23.5
+          - SatNOGS 默认星历源切换到 OMM JSON，支持六位 NORAD 编号。
+          - 自动迁移旧的默认地址，保留来源顺序和开关状态；其他 TLE、CSV 来源照常使用。
+          - 不改动转发器数据或 LoTW 支持。
           RELEASE_NOTES
           )"
           fi

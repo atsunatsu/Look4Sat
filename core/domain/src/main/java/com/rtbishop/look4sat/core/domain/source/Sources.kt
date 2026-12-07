@@ -19,6 +19,8 @@ package com.rtbishop.look4sat.core.domain.source
 
 object Sources {
     const val ISS_CATNUM = 25544
+    const val SATNOGS_LEGACY_TLE_URL = "https://db.satnogs.org/api/tle/?format=3le"
+    const val SATNOGS_ORBITAL_URL = "https://db.satnogs.org/api/orbital/?format=omm-json"
     /** NASA-OEM-derived 6-hour ISS fits; not an ordinary single-element TLE feed. */
     const val ISS_SUPGP_URL =
         "https://celestrak.org/NORAD/elements/supplemental/sup-gp.php?SOURCE=ISS-E&FORMAT=TLE"
@@ -54,7 +56,7 @@ object Sources {
         "Classified" to "https://www.mmccants.org/tles/classfd.zip",
         "Amsat" to "https://amsat.org/tle/current/nasabare.txt",
         "All" to "https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=csv",
-        "SatNOGS" to "https://db.satnogs.org/api/tle/?format=3le",
+        "SatNOGS" to SATNOGS_ORBITAL_URL,
         "Other" to "" // key for sats filter
     )
     // Transceiver sources. Both publish the same SatNOGS-uuid records (measured 2026-10-04:

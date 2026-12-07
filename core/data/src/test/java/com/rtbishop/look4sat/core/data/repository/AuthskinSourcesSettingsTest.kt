@@ -70,6 +70,38 @@ class AuthskinSourcesSettingsTest {
     }
 
     @Test
+    fun `SatNOGS orbital migration replaces the old URL in place and preserves flags`() {
+        val custom = "https://example.com/custom.csv"
+        prefs.edit()
+            .putString("satelliteUrls", "$custom\n${Sources.SATNOGS_LEGACY_TLE_URL}")
+            .putString("satelliteEnabled", "true,false")
+            .putBoolean("satnogsTleSourceMigration", true)
+            .putBoolean("autoTleSourceMigration", true)
+            .putBoolean("issSupGpSourceMigration", true)
+            .commit()
+        val settings = repo().dataSourcesSettings.value
+        assertEquals(listOf(custom, Sources.SATNOGS_ORBITAL_URL), settings.satelliteUrls)
+        assertEquals(listOf(true, false), settings.satelliteEnabled)
+        assertEquals(settings, repo().dataSourcesSettings.value)
+    }
+
+    @Test
+    fun `SatNOGS migration retains explicitly configured new endpoint and flag`() {
+        val custom = "https://example.com/custom.csv"
+        prefs.edit()
+            .putString("satelliteUrls", "${Sources.SATNOGS_LEGACY_TLE_URL}\n$custom\n${Sources.SATNOGS_ORBITAL_URL}")
+            .putString("satelliteEnabled", "true,true,false")
+            .putBoolean("satnogsTleSourceMigration", true)
+            .putBoolean("autoTleSourceMigration", true)
+            .putBoolean("issSupGpSourceMigration", true)
+            .commit()
+        val settings = repo().dataSourcesSettings.value
+        assertEquals(listOf(custom, Sources.SATNOGS_ORBITAL_URL), settings.satelliteUrls)
+        assertEquals(listOf(true, false), settings.satelliteEnabled)
+        assertEquals(settings, repo().dataSourcesSettings.value)
+    }
+
+    @Test
     fun `backup switches stay disabled after restart`() {
         val repository = repo()
         val settings = repository.dataSourcesSettings.value
