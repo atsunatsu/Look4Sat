@@ -83,6 +83,23 @@ class SatelliteRepo(
 
     override suspend fun getRadiosWithId(id: Int) = localStorage.getRadiosWithId(id)
 
+    override suspend fun getOrbitalObjectByName(name: String): OrbitalObject? {
+        val identity = satelliteIdentity(name)
+        _satellites.value.firstOrNull { satelliteIdentity(it.data.name) == identity }?.let { return it }
+
+        val catnum = localStorage.getEntriesNames().catNumForName(name) ?: return null
+        val orbitalObject = localStorage.getEntriesWithIds(listOf(catnum)).firstOrNull() ?: return null
+        if (catnum != Sources.ISS_CATNUM) return orbitalObject
+
+        val sourceSettings = settingsRepo.dataSourcesSettings.value
+        val useIssSupGp = sourceSettings.satelliteUrls.indices.any { index ->
+            sourceSettings.isSatelliteEnabled(index) &&
+                Sources.isIssSupGpUrl(sourceSettings.satelliteUrls[index])
+        }
+        val segments = if (useIssSupGp) settingsRepo.getIssSupGpSegments() else emptyList()
+        return if (segments.size >= 2) SegmentedOrbitalObject(orbitalObject, segments) else orbitalObject
+    }
+
     override suspend fun nominalFrequencies(name: String): NominalFrequencies? {
         val catnum = localStorage.getEntriesNames().catNumForName(name) ?: return null
         val radio = localStorage.getRadiosWithId(catnum).nominalTransceiver() ?: return null
