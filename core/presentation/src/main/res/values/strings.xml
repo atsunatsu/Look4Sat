@@ -78,7 +78,11 @@
     <string name="amsat_upload_status">Status</string>
     <string name="amsat_upload_callsign">Callsign</string>
     <string name="amsat_upload_grid">Grid</string>
-    <string name="amsat_upload_time_now">Time: current UTC %s</string>
+    <string name="amsat_upload_observation_time">Observation time (UTC)</string>
+    <string name="amsat_upload_date">Date</string>
+    <string name="amsat_upload_time">Time</string>
+    <string name="amsat_upload_now">Now</string>
+    <string name="amsat_upload_confirm_observation_time">Observation time: %s</string>
     <string name="amsat_upload_submit">Submit to AMSAT</string>
     <string name="amsat_upload_confirm">Upload</string>
     <string name="amsat_upload_confirm_title">Confirm AMSAT upload</string>

@@ -143,7 +143,7 @@ class AmSatRepository(
             put("name", submission.name)
             put("report", submission.report)
             put("callsign", submission.callsign)
-            put("reported_at", isoUtcFormat.format(Date(submission.reportedAtUtcMillis)))
+            put("observation_time", isoUtcFormat.format(Date(submission.reportedAtUtcMillis)))
             if (submission.gridSquare.isNotBlank()) put("grid_square", submission.gridSquare)
         }
         val response = remoteSource.submitAmSatReport(payload.toString())
@@ -194,7 +194,7 @@ class AmSatRepository(
             val arr = JSONObject(json).getJSONArray("data")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.getJSONObject(i)
-                val iso = o.optString("reported_time", "")
+                val iso = o.optString("observation_time").ifBlank { o.optString("reported_time", "") }
                 if (iso.isEmpty()) null else ApiReport(
                     id = o.optString("id", ""),
                     name = o.optString("name", ""),

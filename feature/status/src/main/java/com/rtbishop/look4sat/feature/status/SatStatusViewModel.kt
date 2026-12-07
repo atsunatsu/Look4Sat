@@ -49,6 +49,8 @@ data class AmSatUploadUiState(
     val selectedReport: String = AMSAT_REPORT_HEARD,
     val callsign: String = "",
     val gridSquare: String = "",
+    val observationTimeUtcMillis: Long = System.currentTimeMillis(),
+    val isObservationTimeCustom: Boolean = false,
     val isSubmitting: Boolean = false,
     val isConfirmingSubmit: Boolean = false,
     val message: String? = null,
@@ -144,6 +146,11 @@ class SatStatusViewModel(
                         isExpanded = true,
                         callsign = upload.callsign.ifBlank { storedCallsign },
                         gridSquare = upload.gridSquare.ifBlank { defaultGrid },
+                        observationTimeUtcMillis = if (upload.isObservationTimeCustom) {
+                            upload.observationTimeUtcMillis
+                        } else {
+                            System.currentTimeMillis()
+                        },
                         message = null,
                         error = null
                     )
@@ -171,6 +178,34 @@ class SatStatusViewModel(
     fun setUploadGrid(grid: String) {
         val normalized = grid.trim().uppercase(Locale.US)
         _uiState.update { it.copy(upload = it.upload.copy(gridSquare = normalized, isConfirmingSubmit = false, message = null, error = null)) }
+    }
+
+    fun setUploadObservationTime(utcMillis: Long) {
+        _uiState.update {
+            it.copy(
+                upload = it.upload.copy(
+                    observationTimeUtcMillis = utcMillis,
+                    isObservationTimeCustom = true,
+                    isConfirmingSubmit = false,
+                    message = null,
+                    error = null
+                )
+            )
+        }
+    }
+
+    fun resetUploadObservationTime() {
+        _uiState.update {
+            it.copy(
+                upload = it.upload.copy(
+                    observationTimeUtcMillis = System.currentTimeMillis(),
+                    isObservationTimeCustom = false,
+                    isConfirmingSubmit = false,
+                    message = null,
+                    error = null
+                )
+            )
+        }
     }
 
     fun requestSubmitConfirmation() {
@@ -217,7 +252,7 @@ class SatStatusViewModel(
                     report = prepared.report,
                     callsign = prepared.callsign,
                     gridSquare = prepared.grid,
-                    reportedAtUtcMillis = System.currentTimeMillis()
+                    reportedAtUtcMillis = prepared.observationTimeUtcMillis
                 )
             )
             if (result.success) {
@@ -278,7 +313,8 @@ class SatStatusViewModel(
             else -> PreparedUpload(
                 report = upload.selectedReport,
                 callsign = callsign,
-                grid = grid
+                grid = grid,
+                observationTimeUtcMillis = upload.observationTimeUtcMillis
             )
         }
     }
@@ -306,7 +342,8 @@ private fun SatStatusPage.toUiState() = SatStatusUiState(
 private data class PreparedUpload(
     val report: String,
     val callsign: String,
-    val grid: String
+    val grid: String,
+    val observationTimeUtcMillis: Long
 )
 
 private val MAIDENHEAD_GRID = Regex("^[A-R]{2}[0-9]{2}([A-X]{2})?$")
