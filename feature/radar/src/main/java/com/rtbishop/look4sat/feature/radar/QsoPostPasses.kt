@@ -10,6 +10,7 @@
 package com.rtbishop.look4sat.feature.radar
 
 import com.rtbishop.look4sat.core.domain.logbook.QsoRecord
+import com.rtbishop.look4sat.core.domain.logbook.satelliteIdentity
 import kotlin.math.abs
 
 /**
@@ -20,6 +21,7 @@ import kotlin.math.abs
  */
 internal data class QsoPostPass(
     val id: String,
+    val satelliteName: String,
     val passAosUtcMillis: Long?,
     val records: List<QsoRecord>,
     val estimated: Boolean
@@ -27,6 +29,12 @@ internal data class QsoPostPass(
     val firstQsoUtcMillis: Long get() = records.minOf { it.startUtcMillis }
     val displayUtcMillis: Long get() = passAosUtcMillis ?: firstQsoUtcMillis
 }
+
+internal data class QsoPostSatellite(
+    val id: String,
+    val satelliteName: String,
+    val passes: List<QsoPostPass>
+)
 
 private const val LEGACY_PASS_GAP_MILLIS = 30L * 60L * 1000L
 private const val PASS_AOS_EARLY_TOLERANCE_MILLIS = 2L * 60L * 1000L
@@ -41,6 +49,7 @@ internal fun groupQsoRecordsByPass(records: List<QsoRecord>): List<QsoPostPass> 
     if (records.isEmpty()) return emptyList()
 
     val ordered = records.sortedBy { it.startUtcMillis }
+    val satelliteName = ordered.first().satelliteName
     val knownGroups = linkedMapOf<Long, MutableList<QsoRecord>>()
     ordered.forEach { record ->
         record.passAosUtcMillis?.takeIf { it > 0L }?.let { aos ->
@@ -83,6 +92,7 @@ internal fun groupQsoRecordsByPass(records: List<QsoRecord>): List<QsoPostPass> 
             add(
                 QsoPostPass(
                     id = "aos:$aos",
+                    satelliteName = satelliteName,
                     passAosUtcMillis = aos,
                     records = qsos.sortedBy { it.startUtcMillis },
                     estimated = false
@@ -94,6 +104,7 @@ internal fun groupQsoRecordsByPass(records: List<QsoRecord>): List<QsoPostPass> 
             add(
                 QsoPostPass(
                     id = "estimated:${sorted.first().startUtcMillis}",
+                    satelliteName = satelliteName,
                     passAosUtcMillis = null,
                     records = sorted,
                     estimated = true
@@ -102,4 +113,23 @@ internal fun groupQsoRecordsByPass(records: List<QsoRecord>): List<QsoPostPass> 
         }
     }
     return result.sortedByDescending { it.firstQsoUtcMillis }
+}
+
+/** Group pass lists by satellite so a single post can combine several satellites safely. */
+internal fun groupQsoRecordsBySatellite(records: List<QsoRecord>): List<QsoPostSatellite> {
+    return records
+        .groupBy { satelliteIdentity(it.satelliteName) }
+        .mapNotNull { (identity, satelliteRecords) ->
+            if (identity.isBlank() || satelliteRecords.isEmpty()) return@mapNotNull null
+            val satelliteName = satelliteRecords.first().satelliteName
+            val passes = groupQsoRecordsByPass(satelliteRecords).map { pass ->
+                pass.copy(id = "$identity:${pass.id}")
+            }
+            QsoPostSatellite(
+                id = identity,
+                satelliteName = satelliteName,
+                passes = passes
+            )
+        }
+        .sortedByDescending { satellite -> satellite.passes.maxOfOrNull { it.firstQsoUtcMillis } ?: 0L }
 }
