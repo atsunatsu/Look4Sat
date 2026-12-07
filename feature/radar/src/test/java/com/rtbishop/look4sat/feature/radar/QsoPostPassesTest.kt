@@ -1,6 +1,9 @@
 package com.rtbishop.look4sat.feature.radar
 
 import com.rtbishop.look4sat.core.domain.logbook.QsoRecord
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,6 +22,16 @@ class QsoPostPassesTest {
         satelliteName = satellite,
         passAosUtcMillis = aos
     )
+
+
+    @Test
+    fun postTimestampSeparatesDateAndTimeWithSpaces() {
+        val timestamp = SimpleDateFormat("yyyyMMdd HH:mm", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse("20261207 13:00")!!.time
+
+        assertEquals("20261207 | 13:00Z", formatQsoPostUtcTimestamp(timestamp))
+    }
 
     @Test
     fun recordsWithTheSameAosStayInOnePassAndDifferentAosRemainSeparate() {
