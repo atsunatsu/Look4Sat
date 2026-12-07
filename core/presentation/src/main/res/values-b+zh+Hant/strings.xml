@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!--
-        Traditional-Chinese (zh-Hant) devices fall back to the Simplified Chinese
-        strings in values-zh/ instead of the English default. Android 7+ resolves
-        Chinese by script, so an unqualified values-zh is treated as zh-Hans and is
-        never matched by a zh-TW / zh-HK / zh-MO (Hant) device.
-
-        This file is a verbatim copy of values-zh/strings.xml — do NOT translate it
-        here. Edit values-zh/strings.xml and copy the change over; the unit test
-        TraditionalChineseFallbackTest fails if the two files ever diverge.
-    -->
     <!-- Commmon -->
     <string name="btn_accept">确定</string>
     <string name="btn_cancel">取消</string>
@@ -77,11 +67,11 @@
     <string name="amsat_upload_status">状态</string>
     <string name="amsat_upload_callsign">呼号</string>
     <string name="amsat_upload_grid">网格</string>
-    <string name="amsat_upload_observation_time">觀測時間（UTC）</string>
+    <string name="amsat_upload_observation_time">观测时间（UTC）</string>
     <string name="amsat_upload_date">日期</string>
-    <string name="amsat_upload_time">時間</string>
-    <string name="amsat_upload_now">現在</string>
-    <string name="amsat_upload_confirm_observation_time">觀測時間：%s</string>
+    <string name="amsat_upload_time">时间</string>
+    <string name="amsat_upload_now">现在</string>
+    <string name="amsat_upload_confirm_observation_time">观测时间：%s</string>
     <string name="amsat_upload_submit">提交到 AMSAT</string>
     <string name="amsat_upload_confirm">确认上传</string>
     <string name="amsat_upload_confirm_title">确认上传到 AMSAT</string>
@@ -140,16 +130,16 @@
     <string name="radar_cw_stop">停止</string>
     <string name="radar_cw_reset">清空</string>
     <string name="radar_log_generate_post">生成通联记录</string>
-    <string name="radar_log_no_qsos_in_pass">目前過境暫無通聯。可透過「生成通聯記錄」選擇最近 12 小時內的其他過境。</string>
-    <string name="radar_log_select_passes_title">選擇過境</string>
-    <string name="radar_log_no_recent_qsos">最近 12 小時內沒有包含通聯的過境。</string>
-    <string name="radar_log_select_all_passes">全選</string>
-    <string name="radar_log_clear_pass_selection">清除選擇</string>
+    <string name="radar_log_no_qsos_in_pass">当前过境暂无通联。可通过“生成通联记录”选择最近 12 小时内的其他过境。</string>
+    <string name="radar_log_select_passes_title">选择过境</string>
+    <string name="radar_log_no_recent_qsos">最近 12 小时内没有包含通联的过境。</string>
+    <string name="radar_log_select_all_passes">全选</string>
+    <string name="radar_log_clear_pass_selection">清空选择</string>
     <string name="radar_log_pass_aos">AOS %1$s</string>
-    <string name="radar_log_pass_estimated">約 %1$s（依通聯時間估算）</string>
-    <string name="radar_log_pass_summary">%1$d 筆通聯 · %2$s</string>
-    <string name="radar_log_pass_selection_count">已選擇 %1$d/%2$d 個過境</string>
-    <string name="radar_log_generate_selected">產生文字</string>
+    <string name="radar_log_pass_estimated">约 %1$s（按通联时间估算）</string>
+    <string name="radar_log_pass_summary">%1$d 条通联 · %2$s</string>
+    <string name="radar_log_pass_selection_count">已选择 %1$d/%2$d 个过境</string>
+    <string name="radar_log_generate_selected">生成文本</string>
     <string name="radar_log_upload_wavelog">上传 Wavelog</string>
     <string name="radar_log_upload_lotw">上传 LoTW</string>
 
@@ -491,6 +481,14 @@
     <string name="mutual_open_radar">查看雷达</string>
     <string name="mutual_station_a">站点A</string>
     <string name="mutual_station_b">站点B</string>
+    <string name="update_source_selection">更新源</string>
+    <string name="update_source_auto">自动选择（依次尝试）</string>
+    <string name="update_source_github">GitHub 官方</string>
+    <string name="update_source_ghfast">ghfast.top（代理）</string>
+    <string name="update_source_llkk">gh.llkk.cc（代理）</string>
+    <string name="update_source_moeyy">github.moeyy.xyz（代理）</string>
+    <string name="update_source_trying">正在尝试：%s</string>
+    <string name="update_source_served">使用的更新源：%s</string>
     <string name="update_check_title">检查更新</string>
     <string name="update_check_button">检查更新</string>
     <string name="update_check_current">当前版本：%s</string>
@@ -695,14 +693,6 @@
     <string name="lotw_upload_result_copy_details">复制错误详情</string>
     <string name="lotw_upload_result_retry">安全重试</string>
     <string name="lotw_upload_result_close">关闭</string>
-    <string name="update_source_selection">更新源</string>
-    <string name="update_source_auto">自动选择（依次尝试）</string>
-    <string name="update_source_github">GitHub 官方</string>
-    <string name="update_source_ghfast">ghfast.top（代理）</string>
-    <string name="update_source_llkk">gh.llkk.cc（代理）</string>
-    <string name="update_source_moeyy">github.moeyy.xyz（代理）</string>
-    <string name="update_source_trying">正在尝试：%s</string>
-    <string name="update_source_served">使用的更新源：%s</string>
     <string name="prefs_satellite_backup_title">自动备用星历源</string>
     <string name="prefs_transceiver_backup_title">自动备用转发器源</string>
     <string name="prefs_backup_standby">待命</string>
