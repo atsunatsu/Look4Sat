@@ -81,7 +81,7 @@
     <string name="amsat_upload_observation_time">Observation time (UTC)</string>
     <string name="amsat_upload_date">Date</string>
     <string name="amsat_upload_time">Time</string>
-    <string name="amsat_upload_now">Now</string>
+    <string name="amsat_upload_now">Current</string>
     <string name="amsat_upload_confirm_observation_time">Observation time: %s</string>
     <string name="amsat_upload_submit">Submit to AMSAT</string>
     <string name="amsat_upload_confirm">Upload</string>
@@ -152,10 +152,9 @@
     <string name="radar_log_no_recent_qsos">No passes with QSOs in the last 12 hours.</string>
     <string name="radar_log_select_all_passes">Select all</string>
     <string name="radar_log_clear_pass_selection">Clear selection</string>
-    <string name="radar_log_pass_aos">AOS %1$s</string>
+    <string name="radar_log_pass_aos">%1$s</string>
     <string name="radar_log_pass_estimated">~%1$s (estimated from QSO times)</string>
     <string name="radar_log_pass_summary">%1$d QSOs · %2$s</string>
-    <string name="radar_log_pass_selection_count">%1$d of %2$d selected</string>
     <string name="radar_log_generate_selected">Generate text</string>
     <string name="radar_log_upload_wavelog">Upload Wavelog</string>
     <string name="radar_log_upload_lotw">Upload LoTW</string>
