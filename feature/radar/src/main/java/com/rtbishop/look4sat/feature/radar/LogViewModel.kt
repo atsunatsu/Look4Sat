@@ -28,11 +28,14 @@ import com.rtbishop.look4sat.core.domain.logbook.unavailableUploadSummary
 import com.rtbishop.look4sat.core.domain.logbook.wavelogConfirmedSegment
 import com.rtbishop.look4sat.core.domain.logbook.wavelogIdleSegment
 import com.rtbishop.look4sat.core.domain.logbook.wavelogTransportFailureSegment
+import com.rtbishop.look4sat.core.domain.predict.OrbitalObject
+import com.rtbishop.look4sat.core.domain.predict.OrbitalPass
 import com.rtbishop.look4sat.core.domain.logbook.wavelogUploadCandidates
 import com.rtbishop.look4sat.core.domain.model.WavelogUploadSettings
 import com.rtbishop.look4sat.core.domain.repository.ILoTWUploadRepository
 import com.rtbishop.look4sat.core.domain.repository.IMainContainer
 import com.rtbishop.look4sat.core.domain.repository.ISettingsRepo
+import com.rtbishop.look4sat.core.domain.repository.ISatelliteRepo
 import com.rtbishop.look4sat.core.domain.repository.IWavelogUploadRepository
 import com.rtbishop.look4sat.core.domain.repository.LoTWOperationException
 import com.rtbishop.look4sat.core.domain.repository.LoTWPositionWarning
@@ -43,16 +46,16 @@ import com.rtbishop.look4sat.core.domain.repository.WavelogUploadOutcome
 import com.rtbishop.look4sat.core.domain.repository.WavelogUploadPreview
 import com.rtbishop.look4sat.core.domain.repository.positionWarning
 import com.rtbishop.look4sat.core.domain.repository.refreshWavelogStationForUpload
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import java.util.Locale
-import java.util.TimeZone
 
 /**
  * A contact waiting for the operator to confirm logging while the clock is outside the
@@ -122,11 +125,28 @@ data class LogUiState(
     val ownCallsign: String get() = operatorCallsign(certificateCallsign, wavelogCallsign, wavelogMode)
 }
 
+private fun matchingPredictedPassMaxElevation(
+    pass: QsoPostPass,
+    predictions: List<OrbitalPass>
+): Double? {
+    val identity = satelliteIdentity(pass.satelliteName)
+    val matching = predictions.filter { prediction ->
+        satelliteIdentity(prediction.name) == identity &&
+            if (pass.passAosUtcMillis != null) {
+                abs(prediction.aosTime - pass.passAosUtcMillis) <= 60_000L
+            } else {
+                pass.records.any { it.startUtcMillis in prediction.aosTime..prediction.losTime }
+            }
+    }
+    return matching.maxOfOrNull { it.maxElevation }
+}
+
 class LogViewModel(
     private val qsoRepository: IQsoRepository,
     private val lotwUploadRepository: ILoTWUploadRepository,
     private val wavelogUploadRepository: IWavelogUploadRepository,
-    private val settingsRepo: ISettingsRepo
+    private val settingsRepo: ISettingsRepo,
+    private val satelliteRepo: ISatelliteRepo? = null
 ) : ViewModel() {
 
     /** Records shown on the radar log page: all records of the current pass window, including
@@ -315,8 +335,44 @@ class LogViewModel(
 
         viewModelScope.launch {
             val currentSatelliteIdentity = satelliteIdentity(currentSatelliteName)
-            val utc = SimpleDateFormat("yyyyMMdd|HH:mm'Z'", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
+            val predictions = satelliteRepo?.passes?.value.orEmpty()
+            val observer = settingsRepo.stationPosition.value
+            val passElevations = withContext(Dispatchers.Default) {
+                val orbitalObjects = mutableMapOf<String, OrbitalObject?>()
+                buildMap {
+                    passes.forEach { pass ->
+                        val identity = satelliteIdentity(pass.satelliteName)
+                        val isCurrentPass = identity == currentSatelliteIdentity &&
+                            currentPassWindow != null &&
+                            pass.records.any { it.startUtcMillis in currentPassWindow }
+                        val knownElevation = if (isCurrentPass && maxElev > 0.0) {
+                            maxElev
+                        } else {
+                            matchingPredictedPassMaxElevation(pass, predictions)
+                        }
+                        val elevation = knownElevation ?: if (satelliteRepo == null) {
+                            null
+                        } else {
+                            val orbitalObject = if (identity in orbitalObjects) {
+                                orbitalObjects[identity]
+                            } else {
+                                val resolved = try {
+                                    satelliteRepo.getOrbitalObjectByName(pass.satelliteName)
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                orbitalObjects[identity] = resolved
+                                resolved
+                            }
+                            orbitalObject?.let {
+                                calculateQsoPostPassMaxElevationDegrees(pass, it, observer)
+                            }
+                        }
+                        put(pass.id, elevation)
+                    }
+                }
             }
             // Keep the satellite order from the selection dialog; order passes chronologically
             // within each satellite so the post reads naturally.
@@ -332,7 +388,7 @@ class LogViewModel(
                 val satelliteHeader = if (!multipleSections) {
                     val onlyPass = orderedPasses.single()
                     val estimatedPrefix = if (onlyPass.estimated) "~" else ""
-                    "🛰️ $shortName | $estimatedPrefix${utc.format(Date(onlyPass.firstQsoUtcMillis))}"
+                    "🛰️ $shortName | $estimatedPrefix${formatQsoPostUtcTimestamp(onlyPass.firstQsoUtcMillis)}"
                 } else {
                     val passCount = if (orderedPasses.size == 1) "1 pass" else "${orderedPasses.size} passes"
                     "🛰️ $shortName | $passCount | $totalQsos QSOs"
@@ -340,20 +396,15 @@ class LogViewModel(
 
                 val passSections = orderedPasses.map { pass ->
                     val qsos = pass.records.sortedBy { it.startUtcMillis }
-                    val isCurrentPass = satelliteIdentity(pass.satelliteName) == currentSatelliteIdentity &&
-                        currentPassWindow != null &&
-                        qsos.any { it.startUtcMillis in currentPassWindow }
-                    val elevation = if (isCurrentPass && maxElev > 0.0) {
-                        "EL ${String.format(Locale.US, "%.1f", maxElev)}°"
-                    } else {
-                        ""
-                    }
+                    val elevation = passElevations[pass.id]?.let {
+                        "EL ${String.format(Locale.US, "%.1f", it)}°"
+                    } ?: "EL —"
                     val passLine = if (!multipleSections) {
-                        "🔺 ${if (elevation.isBlank()) "" else "$elevation | "}${qsos.size} QSOs"
+                        "🔺 $elevation | ${qsos.size} QSOs"
                     } else {
                         val estimatedPrefix = if (pass.estimated) "~" else ""
-                        val timestamp = utc.format(Date(pass.displayUtcMillis))
-                        "🔺 $estimatedPrefix$timestamp${if (elevation.isBlank()) "" else " | $elevation"}"
+                        val timestamp = formatQsoPostUtcTimestamp(pass.displayUtcMillis)
+                        "🔺 $estimatedPrefix$timestamp | $elevation"
                     }
                     val modeLines = qsos.groupBy { it.displayMode }
                         .map { (mode, modeQsos) ->
@@ -640,7 +691,7 @@ class LogViewModel(
             initializer {
                 LogViewModel(
                     container.qsoRepository, container.lotwUploadRepository,
-                    container.wavelogUploadRepository, container.settingsRepo
+                    container.wavelogUploadRepository, container.settingsRepo, container.satelliteRepo
                 )
             }
         }
