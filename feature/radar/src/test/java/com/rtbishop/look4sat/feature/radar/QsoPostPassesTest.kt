@@ -7,11 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class QsoPostPassesTest {
-    private fun qso(time: Long, aos: Long? = null, call: String = "BG5JSU") = QsoRecord(
+    private fun qso(
+        time: Long,
+        aos: Long? = null,
+        call: String = "BG5JSU",
+        satellite: String = "SO-50"
+    ) = QsoRecord(
         startUtcMillis = time,
         theirCallsign = call,
         myCallsign = "BA7OPF",
-        satelliteName = "SO-50",
+        satelliteName = satellite,
         passAosUtcMillis = aos
     )
 
@@ -63,6 +68,28 @@ class QsoPostPassesTest {
         assertEquals(1, groups.size)
         assertEquals(2, groups.single().records.size)
         assertFalse(groups.single().estimated)
+    }
+
+    @Test
+    fun recordsFromDifferentSatellitesAreGroupedSeparatelyWithUniquePassIds() {
+        val sharedAos = 8_000_000L
+        val groups = groupQsoRecordsBySatellite(
+            listOf(
+                qso(sharedAos + 2_000L, sharedAos, "BG5JSU", "SO-50"),
+                qso(sharedAos + 3_000L, sharedAos, "F4HWN", "FO-29"),
+                qso(sharedAos + 8_000L, sharedAos, "BH2VSQ", "SO-50")
+            )
+        )
+
+        assertEquals(2, groups.size)
+        assertEquals(setOf("SO-50", "FO-29"), groups.map { it.satelliteName }.toSet())
+        assertEquals(2, groups.first { it.satelliteName == "SO-50" }.passes.single().records.size)
+        assertEquals(1, groups.first { it.satelliteName == "FO-29" }.passes.single().records.size)
+        assertEquals(
+            2,
+            groups.flatMap { it.passes }.map { it.id }.distinct().size
+        )
+        assertTrue(groups.all { group -> group.passes.all { it.satelliteName == group.satelliteName } })
     }
 
     @Test
