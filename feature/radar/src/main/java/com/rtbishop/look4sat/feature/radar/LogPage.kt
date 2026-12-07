@@ -139,7 +139,8 @@ fun LogPage(
         records.filter { satelliteIdentity(it.satelliteName) == satIdentity }
             .sortedBy { it.startUtcMillis }
     }
-    val postPasses = remember(satelliteRecords) { groupQsoRecordsByPass(satelliteRecords) }
+    val postSatellites = remember(records) { groupQsoRecordsBySatellite(records) }
+    val allPostPasses = remember(postSatellites) { postSatellites.flatMap { it.passes } }
     val recent = records
         .filter { satelliteIdentity(it.satelliteName) == satIdentity }
         // Only contacts inside the current local pass window.
@@ -228,17 +229,23 @@ fun LogPage(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = {
-                            val currentPasses = postPasses.filter { pass ->
+                            val currentSatellitePasses = postSatellites
+                                .firstOrNull { it.id == satIdentity }
+                                ?.passes
+                                .orEmpty()
+                            val currentPasses = currentSatellitePasses.filter { pass ->
                                 passWindow?.let { window ->
                                     pass.records.any { it.startUtcMillis in window }
                                 } == true
                             }
-                            selectedPostPassIds = (currentPasses.ifEmpty { postPasses.take(1) })
+                            val defaultPasses = currentPasses.ifEmpty { currentSatellitePasses.take(1) }
+                            selectedPostPassIds = defaultPasses
+                                .ifEmpty { postSatellites.firstOrNull()?.passes?.take(1).orEmpty() }
                                 .map { it.id }
                                 .toSet()
                             showPostPassPicker = true
                         },
-                        enabled = satName.isNotBlank() && postPasses.isNotEmpty(),
+                        enabled = allPostPasses.isNotEmpty(),
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.radar_log_generate_post), fontSize = 13.sp) }
                     OutlinedButton(
@@ -267,8 +274,7 @@ fun LogPage(
 
     if (showPostPassPicker) {
         QsoPassSelectionDialog(
-            satelliteName = satName,
-            groups = postPasses,
+            groups = postSatellites,
             selectedIds = selectedPostPassIds,
             onToggle = { id ->
                 selectedPostPassIds = if (id in selectedPostPassIds) {
@@ -277,11 +283,11 @@ fun LogPage(
                     selectedPostPassIds + id
                 }
             },
-            onSelectAll = { selectedPostPassIds = postPasses.map { it.id }.toSet() },
+            onSelectAll = { selectedPostPassIds = allPostPasses.map { it.id }.toSet() },
             onClear = { selectedPostPassIds = emptySet() },
             onDismiss = { showPostPassPicker = false },
             onGenerate = {
-                val selected = postPasses.filter { it.id in selectedPostPassIds }
+                val selected = allPostPasses.filter { it.id in selectedPostPassIds }
                 logViewModel.generatePost(satName, maxElev, selected, passWindow)
                 showPostPassPicker = false
             }
@@ -469,8 +475,7 @@ private fun LogRecordRow(
 
 @Composable
 private fun QsoPassSelectionDialog(
-    satelliteName: String,
-    groups: List<QsoPostPass>,
+    groups: List<QsoPostSatellite>,
     selectedIds: Set<String>,
     onToggle: (String) -> Unit,
     onSelectAll: () -> Unit,
@@ -478,6 +483,7 @@ private fun QsoPassSelectionDialog(
     onDismiss: () -> Unit,
     onGenerate: () -> Unit
 ) {
+    val totalPasses = groups.sumOf { it.passes.size }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = sheetDialogShape(),
@@ -485,11 +491,6 @@ private fun QsoPassSelectionDialog(
         title = { SheetDialogTitle(stringResource(R.string.radar_log_select_passes_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    satelliteName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
                 Text(
                     stringResource(R.string.radar_log_select_passes_hint),
                     fontSize = 13.sp,
@@ -504,7 +505,7 @@ private fun QsoPassSelectionDialog(
                     }
                 }
                 Text(
-                    stringResource(R.string.radar_log_pass_selection_count, selectedIds.size, groups.size),
+                    stringResource(R.string.radar_log_pass_selection_count, selectedIds.size, totalPasses),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -514,41 +515,66 @@ private fun QsoPassSelectionDialog(
                         .heightIn(max = 340.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(groups, key = { it.id }) { pass ->
-                        val timeText = remember(pass.id, pass.displayUtcMillis) {
-                            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm'Z'", java.util.Locale.US).apply {
-                                timeZone = java.util.TimeZone.getTimeZone("UTC")
-                            }.format(java.util.Date(pass.displayUtcMillis))
-                        }
-                        val passLabel = if (pass.estimated) {
-                            stringResource(R.string.radar_log_pass_estimated, timeText)
-                        } else {
-                            stringResource(R.string.radar_log_pass_aos, timeText)
-                        }
-                        val modes = pass.records.map { it.displayMode }.distinct().joinToString("/")
-                        val summary = stringResource(
-                            R.string.radar_log_pass_summary,
-                            pass.records.size,
-                            modes
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onToggle(pass.id) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = pass.id in selectedIds,
-                                onCheckedChange = { onToggle(pass.id) }
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(passLabel, fontSize = 14.sp)
+                    groups.forEach { satellite ->
+                        item(key = "satellite:${satellite.id}") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp, bottom = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    summary,
-                                    fontSize = 12.sp,
+                                    satellite.satelliteName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    stringResource(
+                                        R.string.radar_log_satellite_pass_summary,
+                                        satellite.passes.size,
+                                        satellite.passes.sumOf { it.records.size }
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                        items(satellite.passes, key = { it.id }) { pass ->
+                            val timeText = remember(pass.id, pass.displayUtcMillis) {
+                                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm'Z'", java.util.Locale.US).apply {
+                                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                                }.format(java.util.Date(pass.displayUtcMillis))
+                            }
+                            val passLabel = if (pass.estimated) {
+                                stringResource(R.string.radar_log_pass_estimated, timeText)
+                            } else {
+                                stringResource(R.string.radar_log_pass_aos, timeText)
+                            }
+                            val modes = pass.records.map { it.displayMode }.distinct().joinToString("/")
+                            val summary = stringResource(
+                                R.string.radar_log_pass_summary,
+                                pass.records.size,
+                                modes
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggle(pass.id) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = pass.id in selectedIds,
+                                    onCheckedChange = { onToggle(pass.id) }
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(passLabel, fontSize = 14.sp)
+                                    Text(
+                                        summary,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
