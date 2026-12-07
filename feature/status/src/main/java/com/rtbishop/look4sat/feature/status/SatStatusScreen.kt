@@ -48,6 +48,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -543,7 +544,7 @@ private fun AmSatUploadPanel(
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(
+                OutlinedButton(
                     onClick = {
                         val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                             timeInMillis = upload.observationTimeUtcMillis
@@ -566,7 +567,8 @@ private fun AmSatUploadPanel(
                             calendar.get(Calendar.MONTH),
                             calendar.get(Calendar.DAY_OF_MONTH)
                         ).show()
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(formatUtcDateForUpload(upload.observationTimeUtcMillis), maxLines = 1)
                 }
@@ -577,7 +579,7 @@ private fun AmSatUploadPanel(
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(
+                OutlinedButton(
                     onClick = {
                         val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                             timeInMillis = upload.observationTimeUtcMillis
@@ -598,13 +600,14 @@ private fun AmSatUploadPanel(
                             calendar.get(Calendar.MINUTE),
                             true
                         ).show()
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(formatUtcTimeForUpload(upload.observationTimeUtcMillis), maxLines = 1)
                 }
             }
-            TextButton(onClick = onResetObservationTime) {
-                Text(stringResource(R.string.amsat_upload_now))
+            OutlinedButton(onClick = onResetObservationTime) {
+                Text(stringResource(R.string.amsat_upload_now), maxLines = 1)
             }
         }
         Text(
