@@ -135,6 +135,19 @@ class CwConsoleLogTest {
         assertEquals("F4HWN", f.viewModel.uiState.value.callsignInput)
     }
 
+    @Test fun recordingInCurrentPassPersistsAosForPostGrouping() = withFixture { f ->
+        val now = System.currentTimeMillis() / 60_000L * 60_000L
+        val aos = now - 5L * 60_000L
+        val los = now + 5L * 60_000L
+        f.viewModel.updateCallsign("BG5JSU")
+        f.viewModel.record(
+            "FO-29", "SSB", 145950000, 435850000, "PM01AB",
+            aos..los, LogRecordOverrides(mode = "CW")
+        )
+        runCurrent()
+        assertEquals(aos, f.saved.single().passAosUtcMillis)
+    }
+
     @Test fun outOfWindowConfirmationKeepsTheOriginalCwOverrides() = withFixture { f ->
         f.viewModel.updateCallsign("BG5JSU")
         f.viewModel.record("FO-29", "SSB", 145950000, 435850000, "PM01AB", 0L..120000L,

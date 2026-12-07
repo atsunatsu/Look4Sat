@@ -76,6 +76,7 @@ data class OutOfWindowLog(
     val rxHz: Long?,
     val myGrid: String,
     val midpointUtcMillis: Long,
+    val passAosUtcMillis: Long? = null,
     val overrides: LogRecordOverrides = LogRecordOverrides()
 )
 
@@ -217,12 +218,12 @@ class LogViewModel(
                 .coerceIn(passWindow.start, passWindow.endInclusive)
             _uiState.update {
                 it.copy(outOfWindowLog = OutOfWindowLog(
-                    call, satName, mode, txHz, rxHz, myGrid, midpoint, overrides
+                    call, satName, mode, txHz, rxHz, myGrid, midpoint, passWindow?.start, overrides
                 ))
             }
             return
         }
-        storeRecord(call, satName, mode, txHz, rxHz, myGrid, now, overrides)
+        storeRecord(call, satName, mode, txHz, rxHz, myGrid, now, passWindow?.start, overrides)
     }
 
     /** The operator confirmed the out-of-window notice: store the contact at the pass midpoint. */
@@ -230,7 +231,8 @@ class LogViewModel(
         val pending = _uiState.value.outOfWindowLog ?: return
         storeRecord(
             pending.callsign, pending.satName, pending.mode,
-            pending.txHz, pending.rxHz, pending.myGrid, pending.midpointUtcMillis, pending.overrides
+            pending.txHz, pending.rxHz, pending.myGrid, pending.midpointUtcMillis,
+            pending.passAosUtcMillis, pending.overrides
         )
         _uiState.update { it.copy(outOfWindowLog = null) }
     }
@@ -245,6 +247,7 @@ class LogViewModel(
         rxHz: Long?,
         myGrid: String,
         timeMillis: Long,
+        passAosUtcMillis: Long?,
         overrides: LogRecordOverrides
     ) {
         if (_uiState.value.recordSaving) return
@@ -271,6 +274,7 @@ class LogViewModel(
             // one name for the logbook, the ADIF export and the signed record.
             satelliteName = officialSatelliteName(satName, _uiState.value.satelliteCatalog),
             satelliteMode = normalizedMode,
+            passAosUtcMillis = passAosUtcMillis,
             status = QsoStatus.COMPLETE,
             propagationMode = "SAT"
         ).withOperatorGridSet(myGrid)
@@ -299,32 +303,80 @@ class LogViewModel(
      */
     fun updateRecord(record: QsoRecord) = viewModelScope.launch { qsoRepository.save(record) }
 
-    /** English social post from the recorded QSOs of the current satellite.
-     *  Same window logic as the on-screen list: only the current pass (aos..los). */
-    fun generatePost(satName: String, maxElev: Double, passWindow: ClosedRange<Long>?) {
+    /** Build one concise social post from selected passes across one or more satellites. */
+    internal fun generatePost(
+        currentSatelliteName: String,
+        maxElev: Double,
+        selectedPasses: List<QsoPostPass>,
+        currentPassWindow: ClosedRange<Long>?
+    ) {
+        val passes = selectedPasses.filter { it.records.isNotEmpty() }
+        if (passes.isEmpty()) return
+
         viewModelScope.launch {
-            // Records carry the ARRL name while the pass carries the tracker's name, so the
-            // operator's own contacts are collected by identity, not by the raw name.
-            val identity = satelliteIdentity(satName)
-            val list = qsoRepository.records.first()
-                .filter { satelliteIdentity(it.satelliteName) == identity }
-                .filter { passWindow?.contains(it.startUtcMillis) == true }
-                .sortedBy { it.startUtcMillis }
-            if (list.isEmpty()) return@launch
-            val shortName = officialSatelliteName(satName).substringBefore('(').trim().uppercase(Locale.US)
+            val currentSatelliteIdentity = satelliteIdentity(currentSatelliteName)
             val utc = SimpleDateFormat("yyyyMMdd|HH:mm'Z'", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
-            val firstLine = "🛰️ $shortName | ${utc.format(Date(list.first().startUtcMillis))}"
-            val elLine = "🔺 EL ${String.format(Locale.US, "%.1f", maxElev)}° | ${list.size} QSOs"
-            val modeLines = list.groupBy { it.displayMode }
-                .map { (mode, qsos) -> "📡 $mode: ${qsos.joinToString(" ") { it.theirCallsign }}" }
-                .joinToString("\n")
+            // Keep the satellite order from the selection dialog; order passes chronologically
+            // within each satellite so the post reads naturally.
+            val satelliteGroups = passes
+                .groupBy { satelliteIdentity(it.satelliteName) }
+                .values
+            val multipleSections = satelliteGroups.size > 1 || passes.size > 1
+            val satelliteSections = satelliteGroups.map { satellitePasses ->
+                val shortName = officialSatelliteName(satellitePasses.first().satelliteName)
+                    .substringBefore('(').trim().uppercase(Locale.US)
+                val orderedPasses = satellitePasses.sortedBy { it.firstQsoUtcMillis }
+                val totalQsos = orderedPasses.sumOf { it.records.size }
+                val satelliteHeader = if (!multipleSections) {
+                    val onlyPass = orderedPasses.single()
+                    val estimatedPrefix = if (onlyPass.estimated) "~" else ""
+                    "🛰️ $shortName | $estimatedPrefix${utc.format(Date(onlyPass.firstQsoUtcMillis))}"
+                } else {
+                    val passCount = if (orderedPasses.size == 1) "1 pass" else "${orderedPasses.size} passes"
+                    "🛰️ $shortName | $passCount | $totalQsos QSOs"
+                }
+
+                val passSections = orderedPasses.map { pass ->
+                    val qsos = pass.records.sortedBy { it.startUtcMillis }
+                    val isCurrentPass = satelliteIdentity(pass.satelliteName) == currentSatelliteIdentity &&
+                        currentPassWindow != null &&
+                        qsos.any { it.startUtcMillis in currentPassWindow }
+                    val elevation = if (isCurrentPass && maxElev > 0.0) {
+                        "EL ${String.format(Locale.US, "%.1f", maxElev)}°"
+                    } else {
+                        ""
+                    }
+                    val passLine = if (!multipleSections) {
+                        "🔺 ${if (elevation.isBlank()) "" else "$elevation | "}${qsos.size} QSOs"
+                    } else {
+                        val estimatedPrefix = if (pass.estimated) "~" else ""
+                        val timestamp = utc.format(Date(pass.displayUtcMillis))
+                        "🔺 $estimatedPrefix$timestamp${if (elevation.isBlank()) "" else " | $elevation"}"
+                    }
+                    val modeLines = qsos.groupBy { it.displayMode }
+                        .map { (mode, modeQsos) ->
+                            "📡 $mode: ${modeQsos.joinToString(" ") { it.theirCallsign }}"
+                        }
+                        .joinToString("\n")
+                    listOf(passLine, modeLines).joinToString("\n")
+                }
+                listOf(satelliteHeader, passSections.joinToString("\n\n")).joinToString("\n")
+            }
+
             val currentGrid = settingsRepo.stationPosition.value.qthLocator.take(6)
             val logLine = "📍 Log: ${_uiState.value.stationGrid.take(4)} | Current: $currentGrid"
             val viaLine = "via Look4Sat-BA7OPF — TNX de ${_uiState.value.ownCallsign}"
-            val tag = "#HamRadio #SatelliteQSO #" + shortName.filter { it.isLetterOrDigit() }
-            val text = listOf(firstLine, elLine, modeLines, "", logLine, viaLine, tag).joinToString("\n")
+            val satelliteTags = satelliteGroups.map { satellitePasses ->
+                "#" + officialSatelliteName(satellitePasses.first().satelliteName)
+                    .filter { it.isLetterOrDigit() }
+            }.distinct().joinToString(" ")
+            val tag = listOf("#HamRadio", "#SatelliteQSO", satelliteTags)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            val text = listOf(satelliteSections.joinToString("\n\n"), "", logLine, viaLine, tag)
+                .joinToString("\n")
             _uiState.update { it.copy(postText = text) }
         }
     }
