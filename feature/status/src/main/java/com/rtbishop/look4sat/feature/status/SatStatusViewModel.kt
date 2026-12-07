@@ -49,6 +49,7 @@ data class AmSatUploadUiState(
     val selectedReport: String = AMSAT_REPORT_HEARD,
     val callsign: String = "",
     val gridSquare: String = "",
+    val observationTimeUtcMillis: Long = System.currentTimeMillis(),
     val isSubmitting: Boolean = false,
     val isConfirmingSubmit: Boolean = false,
     val message: String? = null,
@@ -173,6 +174,23 @@ class SatStatusViewModel(
         _uiState.update { it.copy(upload = it.upload.copy(gridSquare = normalized, isConfirmingSubmit = false, message = null, error = null)) }
     }
 
+    fun setUploadObservationTime(utcMillis: Long) {
+        _uiState.update {
+            it.copy(
+                upload = it.upload.copy(
+                    observationTimeUtcMillis = utcMillis,
+                    isConfirmingSubmit = false,
+                    message = null,
+                    error = null
+                )
+            )
+        }
+    }
+
+    fun resetUploadObservationTime() {
+        setUploadObservationTime(System.currentTimeMillis())
+    }
+
     fun requestSubmitConfirmation() {
         val prepared = validateUpload(_uiState.value.upload) ?: return
         _uiState.update {
@@ -217,7 +235,7 @@ class SatStatusViewModel(
                     report = prepared.report,
                     callsign = prepared.callsign,
                     gridSquare = prepared.grid,
-                    reportedAtUtcMillis = System.currentTimeMillis()
+                    reportedAtUtcMillis = prepared.observationTimeUtcMillis
                 )
             )
             if (result.success) {
@@ -278,7 +296,8 @@ class SatStatusViewModel(
             else -> PreparedUpload(
                 report = upload.selectedReport,
                 callsign = callsign,
-                grid = grid
+                grid = grid,
+                observationTimeUtcMillis = upload.observationTimeUtcMillis
             )
         }
     }
@@ -306,7 +325,8 @@ private fun SatStatusPage.toUiState() = SatStatusUiState(
 private data class PreparedUpload(
     val report: String,
     val callsign: String,
-    val grid: String
+    val grid: String,
+    val observationTimeUtcMillis: Long
 )
 
 private val MAIDENHEAD_GRID = Regex("^[A-R]{2}[0-9]{2}([A-X]{2})?$")

@@ -18,6 +18,7 @@
  */
 package com.rtbishop.look4sat.core.data.repository
 
+import com.rtbishop.look4sat.core.domain.model.AmSatReportSubmission
 import com.rtbishop.look4sat.core.domain.model.SatSlot
 import com.rtbishop.look4sat.core.domain.model.SatStatus
 import com.rtbishop.look4sat.core.domain.model.SatStatusPage
@@ -27,8 +28,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.InputStream
 import java.text.SimpleDateFormat
@@ -37,6 +40,33 @@ import java.util.Locale
 import java.util.TimeZone
 
 class AmSatRepositoryTest {
+
+    @Test
+    fun submitReportSendsSelectedObservationTimeAsUtc() = runTest {
+        val remoteSource = FakeAmSatRemoteSource(
+            submitResponse = 200 to """{"data":{"id":"amsat-report-1"}}"""
+        )
+        val repository = AmSatRepository(remoteSource)
+        val observationTime = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }.parse("2026-12-07T08:30:00Z")!!.time
+
+        val result = repository.submitReport(
+            AmSatReportSubmission(
+                name = "AO-7",
+                report = "Heard",
+                callsign = "BA7OPF",
+                gridSquare = "OL62",
+                reportedAtUtcMillis = observationTime
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals("amsat-report-1", result.reportId)
+        val payload = remoteSource.submittedPayload.orEmpty()
+        assertTrue(payload.contains("\"observation_time\":\"2026-12-07T08:30:00Z\""))
+        assertFalse(payload.contains("\"reported_at\""))
+    }
 
     @Test
     fun fetchStatusReturnsSeededCacheUntilCacheIsCleared() = runTest {
@@ -271,10 +301,12 @@ private fun AmSatRepository.seedStatusCache(page: SatStatusPage) {
 
 private class FakeAmSatRemoteSource(
     private val responseDelayMillis: Long = 0L,
-    private val reportsJson: String = """{"data":[]}"""
+    private val reportsJson: String = """{"data":[]}""",
+    private val submitResponse: Pair<Int, String>? = null
 ) : IRemoteSource {
     var catalogRequests = 0
     var reportRequests = 0
+    var submittedPayload: String? = null
 
     override suspend fun getFileStream(uri: String): InputStream? = null
 
@@ -292,7 +324,10 @@ private class FakeAmSatRemoteSource(
         return reportsJson
     }
 
-    override suspend fun submitAmSatReport(payloadJson: String): Pair<Int, String>? = null
+    override suspend fun submitAmSatReport(payloadJson: String): Pair<Int, String>? {
+        submittedPayload = payloadJson
+        return submitResponse
+    }
 }
 
 private fun amSatReportsJson(vararg reports: String): String =

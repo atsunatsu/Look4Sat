@@ -77,7 +77,11 @@
     <string name="amsat_upload_status">状态</string>
     <string name="amsat_upload_callsign">呼号</string>
     <string name="amsat_upload_grid">网格</string>
-    <string name="amsat_upload_time_now">时间：当前 UTC %s</string>
+    <string name="amsat_upload_observation_time">觀測時間（UTC）</string>
+    <string name="amsat_upload_date">日期</string>
+    <string name="amsat_upload_time">時間</string>
+    <string name="amsat_upload_now">現在</string>
+    <string name="amsat_upload_confirm_observation_time">觀測時間：%s</string>
     <string name="amsat_upload_submit">提交到 AMSAT</string>
     <string name="amsat_upload_confirm">确认上传</string>
     <string name="amsat_upload_confirm_title">确认上传到 AMSAT</string>
