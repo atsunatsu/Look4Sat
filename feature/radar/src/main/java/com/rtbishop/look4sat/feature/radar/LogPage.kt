@@ -496,11 +496,6 @@ private fun QsoPassSelectionDialog(
         title = { SheetDialogTitle(stringResource(R.string.radar_log_select_passes_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    stringResource(R.string.radar_log_select_passes_hint),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextButton(onClick = onSelectAll) {
                         Text(stringResource(R.string.radar_log_select_all_passes))
