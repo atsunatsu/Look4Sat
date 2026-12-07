@@ -130,6 +130,16 @@
     <string name="radar_cw_stop">停止</string>
     <string name="radar_cw_reset">清空</string>
     <string name="radar_log_generate_post">生成通联记录</string>
+    <string name="radar_log_no_qsos_in_pass">当前过境暂无通联。可通过“生成通联记录”选择之前的过境。</string>
+    <string name="radar_log_select_passes_title">选择过境</string>
+    <string name="radar_log_select_passes_hint">选择要合并到同一份通联文本中的过境。</string>
+    <string name="radar_log_select_all_passes">全选</string>
+    <string name="radar_log_clear_pass_selection">清空选择</string>
+    <string name="radar_log_pass_aos">AOS %1$s</string>
+    <string name="radar_log_pass_estimated">约 %1$s（按通联时间估算）</string>
+    <string name="radar_log_pass_summary">%1$d 条通联 · %2$s</string>
+    <string name="radar_log_pass_selection_count">已选择 %1$d/%2$d 个过境</string>
+    <string name="radar_log_generate_selected">生成文本</string>
     <string name="radar_log_upload_wavelog">上传 Wavelog</string>
     <string name="radar_log_upload_lotw">上传 LoTW</string>
 

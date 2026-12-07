@@ -147,6 +147,16 @@
     <string name="radar_cw_stop">Stop</string>
     <string name="radar_cw_reset">Clear</string>
     <string name="radar_log_generate_post">Generate QSO post</string>
+    <string name="radar_log_no_qsos_in_pass">No QSOs in this pass. Use Generate QSO post to select earlier passes.</string>
+    <string name="radar_log_select_passes_title">Select passes</string>
+    <string name="radar_log_select_passes_hint">Choose passes to combine into one QSO post.</string>
+    <string name="radar_log_select_all_passes">Select all</string>
+    <string name="radar_log_clear_pass_selection">Clear selection</string>
+    <string name="radar_log_pass_aos">AOS %1$s</string>
+    <string name="radar_log_pass_estimated">~%1$s (estimated from QSO times)</string>
+    <string name="radar_log_pass_summary">%1$d QSOs · %2$s</string>
+    <string name="radar_log_pass_selection_count">%1$d of %2$d selected</string>
+    <string name="radar_log_generate_selected">Generate text</string>
     <string name="radar_log_upload_wavelog">Upload Wavelog</string>
     <string name="radar_log_upload_lotw">Upload LoTW</string>
 

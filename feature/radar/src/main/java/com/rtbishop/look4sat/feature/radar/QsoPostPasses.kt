@@ -1,0 +1,103 @@
+/*
+ * Look4Sat. Amateur radio satellite tracker and pass predictor.
+ * Copyright (C) 2019-2026 Arty Bishop and contributors.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
+package com.rtbishop.look4sat.feature.radar
+
+import com.rtbishop.look4sat.core.domain.logbook.QsoRecord
+import kotlin.math.abs
+
+/**
+ * QSOs grouped into one satellite pass for the social-post generator.
+ *
+ * [passAosUtcMillis] is populated for records logged by the app after pass tracking was
+ * connected to the logbook. Older/imported records have no AOS and are grouped by time gap.
+ */
+internal data class QsoPostPass(
+    val id: String,
+    val passAosUtcMillis: Long?,
+    val records: List<QsoRecord>,
+    val estimated: Boolean
+) {
+    val firstQsoUtcMillis: Long get() = records.minOf { it.startUtcMillis }
+    val displayUtcMillis: Long get() = passAosUtcMillis ?: firstQsoUtcMillis
+}
+
+private const val LEGACY_PASS_GAP_MILLIS = 30L * 60L * 1000L
+private const val PASS_AOS_EARLY_TOLERANCE_MILLIS = 2L * 60L * 1000L
+private const val PASS_LOG_WINDOW_MILLIS = 20L * 60L * 1000L
+
+/**
+ * Group records by their recorded AOS when available. For older ADIF/Wavelog records without
+ * AOS metadata, infer sessions from a 30-minute inactivity gap and mark those groups estimated.
+ * Legacy records close to a known AOS are folded into that known pass instead of duplicated.
+ */
+internal fun groupQsoRecordsByPass(records: List<QsoRecord>): List<QsoPostPass> {
+    if (records.isEmpty()) return emptyList()
+
+    val ordered = records.sortedBy { it.startUtcMillis }
+    val knownGroups = linkedMapOf<Long, MutableList<QsoRecord>>()
+    ordered.forEach { record ->
+        record.passAosUtcMillis?.takeIf { it > 0L }?.let { aos ->
+            knownGroups.getOrPut(aos) { mutableListOf() }.add(record)
+        }
+    }
+
+    val legacyRecords = ordered.filter { it.passAosUtcMillis == null || it.passAosUtcMillis <= 0L }
+    val unassignedLegacy = mutableListOf<QsoRecord>()
+    legacyRecords.forEach { record ->
+        val matchingAos = knownGroups.keys
+            .filter { aos ->
+                record.startUtcMillis >= aos - PASS_AOS_EARLY_TOLERANCE_MILLIS &&
+                    record.startUtcMillis <= aos + PASS_LOG_WINDOW_MILLIS
+            }
+            .minByOrNull { aos -> abs(record.startUtcMillis - aos) }
+        if (matchingAos == null) {
+            unassignedLegacy += record
+        } else {
+            knownGroups.getValue(matchingAos).add(record)
+        }
+    }
+
+    val legacyGroups = mutableListOf<MutableList<QsoRecord>>()
+    unassignedLegacy.forEach { record ->
+        val current = legacyGroups.lastOrNull()
+        if (current != null &&
+            record.startUtcMillis - current.last().startUtcMillis <= LEGACY_PASS_GAP_MILLIS
+        ) {
+            current += record
+        } else {
+            legacyGroups += mutableListOf(record)
+        }
+    }
+
+    val result = buildList {
+        knownGroups.forEach { (aos, qsos) ->
+            add(
+                QsoPostPass(
+                    id = "aos:$aos",
+                    passAosUtcMillis = aos,
+                    records = qsos.sortedBy { it.startUtcMillis },
+                    estimated = false
+                )
+            )
+        }
+        legacyGroups.forEach { qsos ->
+            val sorted = qsos.sortedBy { it.startUtcMillis }
+            add(
+                QsoPostPass(
+                    id = "estimated:${sorted.first().startUtcMillis}",
+                    passAosUtcMillis = null,
+                    records = sorted,
+                    estimated = true
+                )
+            )
+        }
+    }
+    return result.sortedByDescending { it.firstQsoUtcMillis }
+}
