@@ -230,8 +230,9 @@ fun LogPage(
                     OutlinedButton(
                         onClick = {
                             // Snapshot the rolling 12-hour window when the picker opens.
-                            postSatellites = groupQsoRecordsBySatellite(
-                                filterRecentQsoRecords(records, System.currentTimeMillis())
+                            postSatellites = filterQsoPostSatellitesByRecentActivity(
+                                groupQsoRecordsBySatellite(records),
+                                System.currentTimeMillis()
                             )
                             val currentSatellitePasses = postSatellites
                                 .firstOrNull { it.id == satIdentity }
