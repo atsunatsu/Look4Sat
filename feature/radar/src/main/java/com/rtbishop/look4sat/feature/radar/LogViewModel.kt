@@ -304,7 +304,7 @@ class LogViewModel(
     fun updateRecord(record: QsoRecord) = viewModelScope.launch { qsoRepository.save(record) }
 
     /** Build one social post from the operator-selected passes of the current satellite. */
-    fun generatePost(
+    internal fun generatePost(
         satName: String,
         maxElev: Double,
         selectedPasses: List<QsoPostPass>,
