@@ -120,6 +120,7 @@ fun LogPage(
     var editTarget by remember { mutableStateOf<QsoRecord?>(null) }
     var showPostPassPicker by remember { mutableStateOf(false) }
     var selectedPostPassIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var postSatellites by remember { mutableStateOf(emptyList<QsoPostSatellite>()) }
 
     val target = remember(uiState.currentPass, uiState.transceivers.transmitters,
         uiState.transceivers.selectedUuid, uiState.calculatorTxHz, uiState.calculatorRxHz) {
@@ -139,8 +140,7 @@ fun LogPage(
         records.filter { satelliteIdentity(it.satelliteName) == satIdentity }
             .sortedBy { it.startUtcMillis }
     }
-    val postSatellites = remember(records) { groupQsoRecordsBySatellite(records) }
-    val allPostPasses = remember(postSatellites) { postSatellites.flatMap { it.passes } }
+    val allPostPasses = postSatellites.flatMap { it.passes }
     val recent = records
         .filter { satelliteIdentity(it.satelliteName) == satIdentity }
         // Only contacts inside the current local pass window.
@@ -229,6 +229,10 @@ fun LogPage(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = {
+                            // Snapshot the rolling 12-hour window when the picker opens.
+                            postSatellites = groupQsoRecordsBySatellite(
+                                filterRecentQsoRecords(records, System.currentTimeMillis())
+                            )
                             val currentSatellitePasses = postSatellites
                                 .firstOrNull { it.id == satIdentity }
                                 ?.passes
