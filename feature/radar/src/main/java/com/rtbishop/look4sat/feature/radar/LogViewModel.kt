@@ -303,58 +303,80 @@ class LogViewModel(
      */
     fun updateRecord(record: QsoRecord) = viewModelScope.launch { qsoRepository.save(record) }
 
-    /** Build one social post from the operator-selected passes of the current satellite. */
+    /** Build one concise social post from selected passes across one or more satellites. */
     internal fun generatePost(
-        satName: String,
+        currentSatelliteName: String,
         maxElev: Double,
         selectedPasses: List<QsoPostPass>,
         currentPassWindow: ClosedRange<Long>?
     ) {
-        val passes = selectedPasses
-            .filter { it.records.isNotEmpty() }
-            .sortedBy { it.firstQsoUtcMillis }
+        val passes = selectedPasses.filter { it.records.isNotEmpty() }
         if (passes.isEmpty()) return
 
         viewModelScope.launch {
-            val shortName = officialSatelliteName(satName).substringBefore('(').trim().uppercase(Locale.US)
+            val currentSatelliteIdentity = satelliteIdentity(currentSatelliteName)
             val utc = SimpleDateFormat("yyyyMMdd|HH:mm'Z'", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
             }
-            val totalQsos = passes.sumOf { it.records.size }
-            val firstLine = if (passes.size == 1) {
-                val onlyPass = passes.single()
-                val estimatedPrefix = if (onlyPass.estimated) "~" else ""
-                "🛰️ $shortName | $estimatedPrefix${utc.format(Date(onlyPass.firstQsoUtcMillis))}"
-            } else {
-                "🛰️ $shortName | ${passes.size} passes | $totalQsos QSOs"
-            }
-            val passSections = passes.map { pass ->
-                val qsos = pass.records.sortedBy { it.startUtcMillis }
-                val isCurrentPass = currentPassWindow != null &&
-                    qsos.any { it.startUtcMillis in currentPassWindow }
-                val elevation = if (isCurrentPass && maxElev > 0.0) {
-                    "EL ${String.format(Locale.US, "%.1f", maxElev)}° | "
+            // Keep the satellite order from the selection dialog; order passes chronologically
+            // within each satellite so the post reads naturally.
+            val satelliteGroups = passes
+                .groupBy { satelliteIdentity(it.satelliteName) }
+                .values
+            val multipleSections = satelliteGroups.size > 1 || passes.size > 1
+            val satelliteSections = satelliteGroups.map { satellitePasses ->
+                val shortName = officialSatelliteName(satellitePasses.first().satelliteName)
+                    .substringBefore('(').trim().uppercase(Locale.US)
+                val orderedPasses = satellitePasses.sortedBy { it.firstQsoUtcMillis }
+                val totalQsos = orderedPasses.sumOf { it.records.size }
+                val satelliteHeader = if (!multipleSections) {
+                    val onlyPass = orderedPasses.single()
+                    val estimatedPrefix = if (onlyPass.estimated) "~" else ""
+                    "🛰️ $shortName | $estimatedPrefix${utc.format(Date(onlyPass.firstQsoUtcMillis))}"
                 } else {
-                    ""
+                    val passCount = if (orderedPasses.size == 1) "1 pass" else "${orderedPasses.size} passes"
+                    "🛰️ $shortName | $passCount | $totalQsos QSOs"
                 }
-                val passLine = if (passes.size == 1) {
-                    "🔺 $elevation${qsos.size} QSOs".trim()
-                } else {
-                    val estimatedPrefix = if (pass.estimated) "~" else ""
-                    "🔺 $estimatedPrefix${utc.format(Date(pass.displayUtcMillis))} | $elevation${qsos.size} QSOs"
-                }
-                val modeLines = qsos.groupBy { it.displayMode }
-                    .map { (mode, modeQsos) ->
-                        "📡 $mode: ${modeQsos.joinToString(" ") { it.theirCallsign }}"
+
+                val passSections = orderedPasses.map { pass ->
+                    val qsos = pass.records.sortedBy { it.startUtcMillis }
+                    val isCurrentPass = satelliteIdentity(pass.satelliteName) == currentSatelliteIdentity &&
+                        currentPassWindow != null &&
+                        qsos.any { it.startUtcMillis in currentPassWindow }
+                    val elevation = if (isCurrentPass && maxElev > 0.0) {
+                        "EL ${String.format(Locale.US, "%.1f", maxElev)}°"
+                    } else {
+                        ""
                     }
-                    .joinToString("\n")
-                listOf(passLine, modeLines).joinToString("\n")
-            }.joinToString("\n\n")
+                    val passLine = if (!multipleSections) {
+                        "🔺 ${if (elevation.isBlank()) "" else "$elevation | "}${qsos.size} QSOs"
+                    } else {
+                        val estimatedPrefix = if (pass.estimated) "~" else ""
+                        val timestamp = utc.format(Date(pass.displayUtcMillis))
+                        "🔺 $estimatedPrefix$timestamp${if (elevation.isBlank()) "" else " | $elevation"}"
+                    }
+                    val modeLines = qsos.groupBy { it.displayMode }
+                        .map { (mode, modeQsos) ->
+                            "📡 $mode: ${modeQsos.joinToString(" ") { it.theirCallsign }}"
+                        }
+                        .joinToString("\n")
+                    listOf(passLine, modeLines).joinToString("\n")
+                }
+                listOf(satelliteHeader, passSections.joinToString("\n\n")).joinToString("\n")
+            }
+
             val currentGrid = settingsRepo.stationPosition.value.qthLocator.take(6)
             val logLine = "📍 Log: ${_uiState.value.stationGrid.take(4)} | Current: $currentGrid"
             val viaLine = "via Look4Sat-BA7OPF — TNX de ${_uiState.value.ownCallsign}"
-            val tag = "#HamRadio #SatelliteQSO #" + shortName.filter { it.isLetterOrDigit() }
-            val text = listOf(firstLine, passSections, "", logLine, viaLine, tag).joinToString("\n")
+            val satelliteTags = satelliteGroups.map { satellitePasses ->
+                "#" + officialSatelliteName(satellitePasses.first().satelliteName)
+                    .filter { it.isLetterOrDigit() }
+            }.distinct().joinToString(" ")
+            val tag = listOf("#HamRadio", "#SatelliteQSO", satelliteTags)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            val text = listOf(satelliteSections.joinToString("\n\n"), "", logLine, viaLine, tag)
+                .joinToString("\n")
             _uiState.update { it.copy(postText = text) }
         }
     }
