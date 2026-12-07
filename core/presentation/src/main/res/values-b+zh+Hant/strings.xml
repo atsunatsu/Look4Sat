@@ -142,8 +142,8 @@
     <string name="radar_log_generate_post">生成通联记录</string>
     <string name="radar_log_no_qsos_in_pass">目前過境暫無通聯。可透過「生成通聯記錄」選擇最近 12 小時內的其他過境。</string>
     <string name="radar_log_select_passes_title">選擇過境</string>
-    <string name="radar_log_select_passes_hint">僅顯示最近 12 小時內的通聯，選擇要合併到同一份通聯文字中的過境。</string>
-    <string name="radar_log_no_recent_qsos">最近 12 小時內沒有通聯記錄。</string>
+    <string name="radar_log_select_passes_hint">某次過境只要包含最近 12 小時內的通聯，就會顯示該次過境的全部通聯。</string>
+    <string name="radar_log_no_recent_qsos">最近 12 小時內沒有包含通聯的過境。</string>
     <string name="radar_log_select_all_passes">全選</string>
     <string name="radar_log_clear_pass_selection">清除選擇</string>
     <string name="radar_log_pass_aos">AOS %1$s</string>
