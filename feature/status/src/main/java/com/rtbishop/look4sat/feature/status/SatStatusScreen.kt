@@ -515,7 +515,7 @@ private fun AmSatUploadPanel(
     val colorScheme = MaterialTheme.colorScheme
     val observationTimeButtonBorder = BorderStroke(
         width = 1.dp,
-        color = if (colorScheme.surface.luminance() < 0.5f) colorScheme.tertiary else colorScheme.outline
+        color = if (colorScheme.surface.luminance() < 0.5f) colorScheme.primary else colorScheme.outline
     )
     val options = remember(statusName) {
         if (statusName.startsWith("ISS")) UPLOAD_OPTIONS else UPLOAD_OPTIONS.filter { it.apiValue != AMSAT_REPORT_CREW_ACTIVE }
