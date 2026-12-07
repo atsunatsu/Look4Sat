@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -488,12 +489,17 @@ private fun QsoPassSelectionDialog(
     onDismiss: () -> Unit,
     onGenerate: () -> Unit
 ) {
-    val totalPasses = groups.sumOf { it.passes.size }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = sheetDialogShape(),
         containerColor = sheetDialogContainerColor(),
-        title = { SheetDialogTitle(stringResource(R.string.radar_log_select_passes_title)) },
+        title = {
+            Text(
+                text = stringResource(R.string.radar_log_select_passes_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -504,11 +510,6 @@ private fun QsoPassSelectionDialog(
                         Text(stringResource(R.string.radar_log_clear_pass_selection))
                     }
                 }
-                Text(
-                    stringResource(R.string.radar_log_pass_selection_count, selectedIds.size, totalPasses),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
