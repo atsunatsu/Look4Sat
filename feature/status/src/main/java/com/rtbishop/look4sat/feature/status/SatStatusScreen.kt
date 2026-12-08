@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -511,7 +512,11 @@ private fun AmSatUploadPanel(
     onRequestSubmitReport: () -> Unit
 ) {
     val context = LocalContext.current
-    val observationTimeAccent = Color(0xFFFFD54F)
+    val observationTimeAccent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+        Color(0xFFFFD54F)
+    } else {
+        Color(0xFF8A6500)
+    }
     val options = remember(statusName) {
         if (statusName.startsWith("ISS")) UPLOAD_OPTIONS else UPLOAD_OPTIONS.filter { it.apiValue != AMSAT_REPORT_CREW_ACTIVE }
     }
