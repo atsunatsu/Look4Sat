@@ -469,6 +469,7 @@
     <string name="mutual_pick_grid_title">选择网格</string>
     <string name="mutual_min_elevation">最小仰角：%d°</string>
     <string name="mutual_time_range">时间范围</string>
+    <string name="mutual_time_range_days">%1$d天</string>
     <string name="mutual_filter_transponder">转发器</string>
     <string name="mutual_filter_fm">FM</string>
     <string name="mutual_filter_linear">线性</string>

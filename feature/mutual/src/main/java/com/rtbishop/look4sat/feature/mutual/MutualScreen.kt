@@ -676,11 +676,12 @@ private fun MatchSearchCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(6, 12, 24, 48, 72).forEach { hours ->
+                listOf(1, 3, 7, 10).forEach { days ->
+                    val hours = days * 24
                     FilterChip(
                         selected = hoursAhead == hours,
                         onClick = { onHoursAhead(hours) },
-                        label = { Text("${hours}h") }
+                        label = { Text(stringResource(R.string.mutual_time_range_days, days)) }
                     )
                 }
             }
