@@ -497,6 +497,7 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="mutual_pick_grid_title">Select a grid</string>
     <string name="mutual_min_elevation">Min elevation: %d°</string>
     <string name="mutual_time_range">Time range</string>
+    <string name="mutual_time_range_days">%1$dd</string>
     <string name="mutual_filter_transponder">Transponders</string>
     <string name="mutual_filter_fm">FM</string>
     <string name="mutual_filter_linear">Linear</string>
