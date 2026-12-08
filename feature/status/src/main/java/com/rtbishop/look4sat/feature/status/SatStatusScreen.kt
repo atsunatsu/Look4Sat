@@ -512,11 +512,11 @@ private fun AmSatUploadPanel(
     onRequestSubmitReport: () -> Unit
 ) {
     val context = LocalContext.current
-    val colorScheme = MaterialTheme.colorScheme
-    val observationTimeButtonBorder = BorderStroke(
-        width = 1.dp,
-        color = if (colorScheme.surface.luminance() < 0.5f) colorScheme.primary else colorScheme.outline
-    )
+    val observationTimeAccent = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+        Color(0xFFFFD54F)
+    } else {
+        Color(0xFF8A6500)
+    }
     val options = remember(statusName) {
         if (statusName.startsWith("ISS")) UPLOAD_OPTIONS else UPLOAD_OPTIONS.filter { it.apiValue != AMSAT_REPORT_CREW_ACTIVE }
     }
@@ -551,34 +551,39 @@ private fun AmSatUploadPanel(
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(
-                    border = observationTimeButtonBorder,
-                    onClick = {
-                        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                            timeInMillis = upload.observationTimeUtcMillis
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                                timeInMillis = upload.observationTimeUtcMillis
+                            }
+                            DatePickerDialog(
+                                context,
+                                { _, year, month, dayOfMonth ->
+                                    val updated = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                                        timeInMillis = upload.observationTimeUtcMillis
+                                        set(Calendar.DAY_OF_MONTH, 1)
+                                        set(Calendar.YEAR, year)
+                                        set(Calendar.MONTH, month)
+                                        set(Calendar.DAY_OF_MONTH, dayOfMonth)
+                                        set(Calendar.SECOND, 0)
+                                        set(Calendar.MILLISECOND, 0)
+                                    }
+                                    onObservationTimeChange(updated.timeInMillis)
+                                },
+                                calendar.get(Calendar.YEAR),
+                                calendar.get(Calendar.MONTH),
+                                calendar.get(Calendar.DAY_OF_MONTH)
+                            ).show()
                         }
-                        DatePickerDialog(
-                            context,
-                            { _, year, month, dayOfMonth ->
-                                val updated = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                                    timeInMillis = upload.observationTimeUtcMillis
-                                    set(Calendar.DAY_OF_MONTH, 1)
-                                    set(Calendar.YEAR, year)
-                                    set(Calendar.MONTH, month)
-                                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                onObservationTimeChange(updated.timeInMillis)
-                            },
-                            calendar.get(Calendar.YEAR),
-                            calendar.get(Calendar.MONTH),
-                            calendar.get(Calendar.DAY_OF_MONTH)
-                        ).show()
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(formatUtcDateForUpload(upload.observationTimeUtcMillis), maxLines = 1)
+                    Text(
+                        text = formatUtcDateForUpload(upload.observationTimeUtcMillis),
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -587,39 +592,48 @@ private fun AmSatUploadPanel(
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(
-                    border = observationTimeButtonBorder,
-                    onClick = {
-                        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                            timeInMillis = upload.observationTimeUtcMillis
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                                timeInMillis = upload.observationTimeUtcMillis
+                            }
+                            TimePickerDialog(
+                                context,
+                                { _, hourOfDay, minute ->
+                                    val updated = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                                        timeInMillis = upload.observationTimeUtcMillis
+                                        set(Calendar.HOUR_OF_DAY, hourOfDay)
+                                        set(Calendar.MINUTE, minute)
+                                        set(Calendar.SECOND, 0)
+                                        set(Calendar.MILLISECOND, 0)
+                                    }
+                                    onObservationTimeChange(updated.timeInMillis)
+                                },
+                                calendar.get(Calendar.HOUR_OF_DAY),
+                                calendar.get(Calendar.MINUTE),
+                                true
+                            ).show()
                         }
-                        TimePickerDialog(
-                            context,
-                            { _, hourOfDay, minute ->
-                                val updated = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                                    timeInMillis = upload.observationTimeUtcMillis
-                                    set(Calendar.HOUR_OF_DAY, hourOfDay)
-                                    set(Calendar.MINUTE, minute)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                onObservationTimeChange(updated.timeInMillis)
-                            },
-                            calendar.get(Calendar.HOUR_OF_DAY),
-                            calendar.get(Calendar.MINUTE),
-                            true
-                        ).show()
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Text(formatUtcTimeForUpload(upload.observationTimeUtcMillis), maxLines = 1)
+                    Text(
+                        text = formatUtcTimeForUpload(upload.observationTimeUtcMillis),
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
             OutlinedButton(
                 onClick = onResetObservationTime,
-                border = observationTimeButtonBorder
+                border = BorderStroke(width = 1.dp, color = observationTimeAccent)
             ) {
-                Text(stringResource(R.string.amsat_upload_now), maxLines = 1)
+                Text(
+                    text = stringResource(R.string.amsat_upload_now),
+                    maxLines = 1,
+                    color = observationTimeAccent
+                )
             }
         }
         Text(
