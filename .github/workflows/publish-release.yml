@@ -393,12 +393,14 @@ jobs:
           - Polish the pass-selection dialog: bold the title and remove the AOS prefix and redundant count.
           - Format QSO post timestamps with spaces around the separator; include an elevation field for every pass, recalculating when possible and showing a dash if orbital data is unavailable.
           - Add outlined date, time and Current buttons to AMSAT reporting; use the same yellow for borders and text in dark mode.
+          - Extend the matching page's mutual-pass search windows to 1, 3, 7 and 10 days.
           - Verification: release unit tests (excluding the known RadioConfigurationSaveTest timeout), APK signing certificate, version and both ARM ABIs verified by CI.
 
           ## v4.4.8-ba7opf.23.7
           - 优化过境选择弹窗：标题加粗，移除 AOS 前缀及重复统计。
           - 通联文本日期和时间分隔符两侧增加空格；每个过境均显示仰角字段，可计算时补算，缺少星历数据时显示横线。
           - AMSAT 报告的日期、时间和当前时间采用带边框按钮，深色模式下边框和文字统一为黄色。
+          - 匹配页的共同过境搜索时段调整为 1、3、7、10 天。
           - 验证：CI 通过发布单元测试（排除已知超时的 RadioConfigurationSaveTest）、APK 签名证书、版本及两种 ARM ABI 校验。
           RELEASE_NOTES
           )"
