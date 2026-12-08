@@ -389,17 +389,17 @@ jobs:
           NOTES="$NOTES_IN"
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.23.6
-          - Add multi-pass QSO post generation, with pass selection across multiple satellites.
-          - Show passes with QSO activity in the last 12 hours and retain every QSO in each qualifying pass.
-          - Save pass AOS for new QSOs; estimate legacy pass boundaries using a 30-minute inactivity gap.
-          - Simplify the pass-selection dialog and generated post text.
+          ## v4.4.8-ba7opf.23.7
+          - Polish the pass-selection dialog: bold the title and remove the AOS prefix and redundant count.
+          - Format QSO post timestamps with spaces around the separator; include an elevation field for every pass, recalculating when possible and showing a dash if orbital data is unavailable.
+          - Add outlined date, time and Current buttons to AMSAT reporting; use the same yellow for borders and text in dark mode.
+          - Verification: release unit tests (excluding the known RadioConfigurationSaveTest timeout), APK signing certificate, version and both ARM ABIs verified by CI.
 
-          ## v4.4.8-ba7opf.23.6
-          - 通联文本支持跨卫星选择多个过境，合并生成一份记录。
-          - 最近 12 小时内有通联的过境整段保留，不拆分、不丢弃较早的通联。
-          - 新通联保存过境 AOS；旧记录按 30 分钟无通联间隔估算过境。
-          - 精简过境选择弹窗和生成文本，移除重复说明及统计信息。
+          ## v4.4.8-ba7opf.23.7
+          - 优化过境选择弹窗：标题加粗，移除 AOS 前缀及重复统计。
+          - 通联文本日期和时间分隔符两侧增加空格；每个过境均显示仰角字段，可计算时补算，缺少星历数据时显示横线。
+          - AMSAT 报告的日期、时间和当前时间采用带边框按钮，深色模式下边框和文字统一为黄色。
+          - 验证：CI 通过发布单元测试（排除已知超时的 RadioConfigurationSaveTest）、APK 签名证书、版本及两种 ARM ABI 校验。
           RELEASE_NOTES
           )"
           fi

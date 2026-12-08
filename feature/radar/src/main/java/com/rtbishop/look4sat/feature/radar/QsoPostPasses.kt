@@ -11,7 +11,15 @@ package com.rtbishop.look4sat.feature.radar
 
 import com.rtbishop.look4sat.core.domain.logbook.QsoRecord
 import com.rtbishop.look4sat.core.domain.logbook.satelliteIdentity
+import com.rtbishop.look4sat.core.domain.predict.GeoPos
+import com.rtbishop.look4sat.core.domain.predict.OrbitalObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * QSOs grouped into one satellite pass for the social-post generator.
@@ -55,6 +63,60 @@ internal fun filterQsoPostSatellitesByRecentActivity(
         }
         satellite.copy(passes = recentPasses).takeIf { it.passes.isNotEmpty() }
     }
+}
+
+
+internal fun formatQsoPostUtcTimestamp(utcMillis: Long): String =
+    SimpleDateFormat("yyyyMMdd | HH:mm'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date(utcMillis))
+
+/**
+ * Reconstruct a pass's peak elevation from its satellite orbit and the station position.
+ * Known AOS values bound ordinary LEO passes; legacy records use a window around each QSO.
+ */
+internal fun calculateQsoPostPassMaxElevationDegrees(
+    pass: QsoPostPass,
+    satellite: OrbitalObject,
+    observer: GeoPos
+): Double? {
+    val qsoTimes = pass.records.map { it.startUtcMillis }.distinct().sorted()
+    if (qsoTimes.isEmpty()) return null
+
+    val searchRadiusMillis = 20L * 60L * 1000L
+    val knownAos = pass.passAosUtcMillis
+    val firstQso = qsoTimes.first()
+    val lastQso = qsoTimes.last()
+    val windows = if (
+        knownAos != null &&
+        knownAos <= firstQso &&
+        lastQso - knownAos <= 30L * 60L * 1000L
+    ) {
+        listOf(knownAos..(lastQso + searchRadiusMillis))
+    } else {
+        val merged = mutableListOf<LongRange>()
+        qsoTimes.forEach { qsoTime ->
+            val window = (qsoTime - searchRadiusMillis).coerceAtLeast(0L)..(qsoTime + searchRadiusMillis)
+            val previous = merged.lastOrNull()
+            if (previous != null && window.first <= previous.last) {
+                merged[merged.lastIndex] = previous.first..maxOf(previous.last, window.last)
+            } else {
+                merged += window
+            }
+        }
+        merged
+    }
+
+    var maximumElevation = 0.0
+    windows.forEach { window ->
+        var time = window.first
+        while (time <= window.last) {
+            val elevationDegrees = satellite.getElevation(observer, time) * 180.0 / PI
+            if (elevationDegrees > maximumElevation) maximumElevation = elevationDegrees
+            time += 10_000L
+        }
+    }
+    return maximumElevation.takeIf { it > 0.0 }?.let { (it * 10.0).roundToInt() / 10.0 }
 }
 
 private const val LEGACY_PASS_GAP_MILLIS = 30L * 60L * 1000L

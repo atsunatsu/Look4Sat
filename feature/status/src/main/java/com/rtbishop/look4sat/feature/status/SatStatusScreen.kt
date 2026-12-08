@@ -21,6 +21,7 @@ package com.rtbishop.look4sat.feature.status
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -509,6 +512,11 @@ private fun AmSatUploadPanel(
     onRequestSubmitReport: () -> Unit
 ) {
     val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val observationTimeButtonBorder = BorderStroke(
+        width = 1.dp,
+        color = if (colorScheme.surface.luminance() < 0.5f) colorScheme.primary else colorScheme.outline
+    )
     val options = remember(statusName) {
         if (statusName.startsWith("ISS")) UPLOAD_OPTIONS else UPLOAD_OPTIONS.filter { it.apiValue != AMSAT_REPORT_CREW_ACTIVE }
     }
@@ -543,7 +551,8 @@ private fun AmSatUploadPanel(
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(
+                OutlinedButton(
+                    border = observationTimeButtonBorder,
                     onClick = {
                         val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                             timeInMillis = upload.observationTimeUtcMillis
@@ -566,7 +575,8 @@ private fun AmSatUploadPanel(
                             calendar.get(Calendar.MONTH),
                             calendar.get(Calendar.DAY_OF_MONTH)
                         ).show()
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(formatUtcDateForUpload(upload.observationTimeUtcMillis), maxLines = 1)
                 }
@@ -577,7 +587,8 @@ private fun AmSatUploadPanel(
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TextButton(
+                OutlinedButton(
+                    border = observationTimeButtonBorder,
                     onClick = {
                         val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                             timeInMillis = upload.observationTimeUtcMillis
@@ -598,13 +609,17 @@ private fun AmSatUploadPanel(
                             calendar.get(Calendar.MINUTE),
                             true
                         ).show()
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(formatUtcTimeForUpload(upload.observationTimeUtcMillis), maxLines = 1)
                 }
             }
-            TextButton(onClick = onResetObservationTime) {
-                Text(stringResource(R.string.amsat_upload_now))
+            OutlinedButton(
+                onClick = onResetObservationTime,
+                border = observationTimeButtonBorder
+            ) {
+                Text(stringResource(R.string.amsat_upload_now), maxLines = 1)
             }
         }
         Text(
