@@ -32,7 +32,7 @@ jobs:
   mirror:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/gitee-release-mirror')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Mirror already-published, verified GitHub assets
         env:
@@ -124,7 +124,7 @@ jobs:
           for file in "$ASSET.sha256" "$ASSET.build-info.txt" "$ASSET"; do
             URL="$(get_asset_url "$file" 2>/dev/null || true)"
             if [[ -z "$URL" ]]; then
-              upload_result="$(curl -fsS --max-time 120 -X POST "$API/releases/$ID/attach_files" \
+              upload_result="$(curl -fsS --connect-timeout 30 --max-time 600 -X POST "$API/releases/$ID/attach_files" \
                 -H "$AUTH_HEADER" -F "file=@$file")"
               URL="$(jq -r '.browser_download_url // empty' <<< "$upload_result")"
             fi
