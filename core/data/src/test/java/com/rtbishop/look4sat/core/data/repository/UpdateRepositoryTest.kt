@@ -179,6 +179,33 @@ class UpdateRepositoryTest {
         }
     }
 
+    @Test fun automaticDownloadFallsBackToApiReturnedGiteeAsset() = runBlocking {
+        val apk = smallApk()
+        val githubUrl = "https://github.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
+        val remote = FakeRemoteSource { url ->
+            when (url) {
+                githubUrl -> 200 to "<html>Proxy error</html>".toByteArray()
+                giteeApiUrl -> 200 to giteeRelease().toByteArray()
+                giteeApkUrl -> 200 to apk
+                else -> 503 to null
+            }
+        }
+        val dest = File.createTempFile("look4sat-auto-gitee-", ".apk")
+        try {
+            val seen = mutableListOf<UpdateSource>()
+            val ok = UpdateRepository(remote).downloadApk(
+                release, dest, UpdateSource.AUTO, UpdateSource.GITHUB,
+                { seen += it }, { true }
+            )
+            assertTrue(ok)
+            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE), seen)
+            assertEquals(listOf(githubUrl, giteeApiUrl, giteeApkUrl), remote.requests)
+            assertTrue(dest.readBytes().contentEquals(apk))
+        } finally {
+            dest.delete()
+        }
+    }
+
     private val giteeApiUrl = "https://gitee.com/api/v5/repos/atsunatsu/Look4Sat/releases/latest"
     private val giteeApkUrl = "https://gitee.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
     private fun giteeRelease(url: String = giteeApkUrl) = """{"tag_name":"$tag","name":"Update","body":"Notes","prerelease":false,"assets":[{"name":"Look4Sat-${tag.removePrefix("v")}.apk","browser_download_url":"$url"}]}"""
