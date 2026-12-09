@@ -23,7 +23,7 @@ import com.rtbishop.look4sat.core.domain.model.UpdateSource
 import java.io.File
 
 interface IUpdateRepository {
-    /** Fetch the latest release of the fork repo from GitHub; null on failure. */
+    /** Fetch the latest release from the selected update source; null on failure. */
     suspend fun getLatestRelease(): LatestRelease?
 
     /** Download the release APK from [url] into [dest]; true on success. */

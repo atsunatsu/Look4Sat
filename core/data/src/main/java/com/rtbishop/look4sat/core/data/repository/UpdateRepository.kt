@@ -25,11 +25,13 @@ import com.rtbishop.look4sat.core.domain.source.IRemoteSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
+import java.net.URI
 import java.util.zip.ZipFile
 
 /**
- * GitHub Releases + multiple independent community accelerators.
+ * GitHub and Gitee Releases + multiple independent community accelerators.
  *
  * A chosen endpoint is used exclusively; AUTO retries the endpoints in order.
  * Downloads are first written to a temporary APK and validated before being
@@ -51,7 +53,8 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
                 val network = remoteSource.getNetworkStream(url, CHECK_TIMEOUT_MS)
                 val page = network.stream?.bufferedReader()?.use { it.readText() } ?: continue
                 if (network.code !in 200..299) continue
-                parseRelease(page, candidate)?.let { return@withContext it }
+                val release = if (candidate == UpdateSource.GITEE) parseGiteeRelease(page) else parseRelease(page, candidate)
+                release?.let { return@withContext it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -78,7 +81,16 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
         if (!TAG_PATTERN.matches(tag)) return false
         for (candidate in orderedSources(source, preferred)) {
             onSourceChanged(candidate)
-            if (downloadCandidate(downloadUrl(candidate, tag), dest, validate)) return true
+            val url = if (candidate == UpdateSource.GITEE) {
+                if (preferred == UpdateSource.GITEE && isTrustedGiteeDownloadUrl(release.apkUrl)) {
+                    release.apkUrl
+                } else {
+                    getGiteeDownloadUrl(tag)
+                }
+            } else {
+                downloadUrl(candidate, tag)
+            } ?: continue
+            if (downloadCandidate(url, dest, validate)) return true
         }
         return false
     }
@@ -158,16 +170,61 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
         )
     }
 
+    private fun parseGiteeRelease(json: String): LatestRelease? {
+        val release = JSONObject(json)
+        val tag = release.optString("tag_name")
+        if (!TAG_PATTERN.matches(tag) || release.optBoolean("draft") || release.optBoolean("prerelease")) return null
+        val name = "Look4Sat-${tag.removePrefix("v")}.apk"
+        val assets = release.optJSONArray("assets") ?: return null
+        val apkAsset = (0 until assets.length())
+            .mapNotNull { assets.optJSONObject(it) }
+            .firstOrNull { it.optString("name") == name } ?: return null
+        val apkUrl = apkAsset.optString("browser_download_url")
+            .takeIf(::isTrustedGiteeDownloadUrl) ?: return null
+        return LatestRelease(tag, release.optString("name", tag), release.optString("body"), apkUrl)
+    }
+
+    private fun isTrustedGiteeDownloadUrl(url: String?): Boolean {
+        return try {
+            val uri = url?.let(::URI) ?: return false
+            uri.scheme == "https" && uri.host == "gitee.com" &&
+                uri.userInfo == null && (uri.port == -1 || uri.port == 443)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun getGiteeDownloadUrl(tag: String): String? {
+        return try {
+            val network = remoteSource.getNetworkStream(GITEE_RELEASE_API, CHECK_TIMEOUT_MS)
+            val stream = network.stream ?: return null
+            if (network.code !in 200..299) {
+                stream.close()
+                return null
+            }
+            val json = stream.bufferedReader().use { it.readText() }
+            parseGiteeRelease(json)?.takeIf { it.versionTag == tag }?.apkUrl
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("UpdateRepository Gitee fallback lookup failed: $e")
+            null
+        }
+    }
+
     private fun orderedSources(source: UpdateSource, preferred: UpdateSource? = null): List<UpdateSource> =
         if (source != UpdateSource.AUTO) listOf(source)
         else (listOfNotNull(preferred?.takeUnless { it == UpdateSource.AUTO }) + ALL_SOURCES).distinct()
 
-    private fun releasePageUrl(source: UpdateSource): String = prefix(source) + RELEASE_PAGE
-    private fun downloadUrl(source: UpdateSource, tag: String): String =
-        prefix(source) + "https://github.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
+    private fun releasePageUrl(source: UpdateSource): String =
+        if (source == UpdateSource.GITEE) GITEE_RELEASE_API else prefix(source) + RELEASE_PAGE
+    private fun downloadUrl(source: UpdateSource, tag: String): String {
+        require(source != UpdateSource.GITEE) { "Gitee download URLs must come from Release API metadata." }
+        return prefix(source) + "https://github.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
+    }
 
     private fun prefix(source: UpdateSource): String = when (source) {
-        UpdateSource.AUTO, UpdateSource.GITHUB -> ""
+        UpdateSource.AUTO, UpdateSource.GITHUB, UpdateSource.GITEE -> ""
         UpdateSource.GHFAST -> "https://ghfast.top/"
         UpdateSource.LLKK -> "https://gh.llkk.cc/"
         UpdateSource.MOEYY -> "https://github.moeyy.xyz/"
@@ -175,10 +232,11 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
 
     private companion object {
         const val RELEASE_PAGE = "https://github.com/atsunatsu/Look4Sat/releases/latest"
+        const val GITEE_RELEASE_API = "https://gitee.com/api/v5/repos/atsunatsu/Look4Sat/releases/latest"
         const val CHECK_TIMEOUT_MS = 9_000L
         const val DOWNLOAD_TIMEOUT_MS = 180_000L
         const val MAX_APK_BYTES = 200L * 1024 * 1024
-        val ALL_SOURCES = listOf(UpdateSource.GITHUB, UpdateSource.GHFAST, UpdateSource.LLKK, UpdateSource.MOEYY)
+        val ALL_SOURCES = listOf(UpdateSource.GITHUB, UpdateSource.GITEE, UpdateSource.GHFAST, UpdateSource.LLKK, UpdateSource.MOEYY)
         val TAG_PATTERN = Regex("""^v[0-9][0-9A-Za-z.-]*$""")
     }
 }

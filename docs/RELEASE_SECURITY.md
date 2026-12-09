@@ -50,3 +50,7 @@ Under **Settings → Code security and analysis**, enable Secret Scanning and Pu
 - The release workflow uses no third-party Marketplace Actions; the artifact uploader is a repository-local action.
 
 The checksum and metadata make a release easier to audit, but they are not a cryptographic SLSA/GitHub artifact attestation. Do not describe them as one.
+
+## Optional official Gitee mirror
+
+The public mirror is https://gitee.com/atsunatsu/Look4Sat. Configure automatic Pull mirroring of tags and commits on Gitee and add a Gitee personal access token with `projects` permission as the GitHub repository Actions secret `GITEE_TOKEN`. Never include it in app code or logs. The separate mirror job only downloads assets from an already published official GitHub Release, checks the checksum and tag commit, and uploads those exact assets; it does not build or sign anything and has no signing secrets. If the secret is absent, it reports a warning and leaves GitHub publication unaffected. To backfill or retry, run **Mirror official Look4Sat release to Gitee** from main with an existing official tag. Existing mismatched assets fail closed rather than silently replacing a release. A deliberately republished same-tag release requires manual Gitee reconciliation. Public Gitee downloads and API access must be verified before merging or advertising the mirror.

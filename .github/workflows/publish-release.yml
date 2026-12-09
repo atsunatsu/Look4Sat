@@ -10,7 +10,7 @@ name: Build Look4Sat APK
 # Later workflow runs use 599+github.run_number (e.g. #11 -> 610).
 # Test builds and official releases share the same versionCode sequence. Test APKs add ".test.<run_number>"
 # to versionName; official release tags and versionName still use the version catalog.
-# Changes to the version catalog happen only in the runner's checkout, NOT in Git.
+# The intended release version is committed in the catalog. CI stamps the run-specific versionCode and only adds a temporary suffix to test APK versionName in the runner checkout.
 # Local Gradle builds keep using the catalog unchanged. Most runs are manual; release commits use a guarded push trigger.
 #
 # All signed builds are gated by the GitHub Environment named "release".
@@ -387,22 +387,13 @@ jobs:
           # never the asset name.
           cp "$SIGNED_APK" "$ASSET"
           NOTES="$NOTES_IN"
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            NOTES="$(cat <<'RELEASE_NOTES'
-          ## v4.4.8-ba7opf.23.8
-          - Fix the AMSAT upload observation date and time selectors: remove button outlines so the full date remains readable on narrow screens.
-          - Keep the Current action and use a high-contrast yellow accent in dark mode and a darker gold accent in light mode.
-          - Preserve UTC-based date/time selection and storage.
-
-          ## v4.4.8-ba7opf.23.8
-          - 修正 AMSAT 上传报告的观测日期和时间选择控件：取消按钮边框，窄屏下完整显示日期。
-          - 保留“当前时间”按钮；深色模式使用亮黄色，浅色模式使用对比度更高的深金黄色。
-          - 保持日期和时间按 UTC 选择与保存。
-          RELEASE_NOTES
-          )"
-          fi
           if [ -z "$NOTES" ]; then
-            NOTES="Look4Sat $VERSION (versionCode $CODE). Signed with the fork release key; installs over the previous release."
+            NOTES_FILE="docs/releases/$TAG.md"
+            if [ -f "$NOTES_FILE" ]; then
+              NOTES="$(cat "$NOTES_FILE")"
+            else
+              NOTES="Look4Sat $VERSION (versionCode $CODE). Signed with the fork release key; installs over the previous release."
+            fi
           fi
 
           CHECKSUM="$ASSET.sha256"
@@ -445,3 +436,15 @@ jobs:
               --latest --notes "$NOTES"
             echo "Published release $TAG"
           fi
+
+  mirror-gitee:
+    name: Mirror official release to Gitee
+    needs: [build, sign-and-publish]
+    if: ${{ github.event_name == 'push' || inputs.mode == 'release' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mirror-gitee-release.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
+    secrets:
+      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
