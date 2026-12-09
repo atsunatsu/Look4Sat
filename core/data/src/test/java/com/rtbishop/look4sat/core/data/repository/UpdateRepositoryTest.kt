@@ -153,6 +153,11 @@ class UpdateRepositoryTest {
         }
     }
 
+    @Test fun emptyGiteeLatestReleaseIsNotAnUpdate() = runBlocking {
+        val remote = FakeRemoteSource { 200 to "null".toByteArray() }
+        assertNull(UpdateRepository(remote).getLatestRelease(UpdateSource.GITEE) {})
+    }
+
     @Test fun manualGiteeDownloadUsesApiReturnedAssetUrl() = runBlocking {
         val apk = smallApk()
         val remote = FakeRemoteSource { url ->

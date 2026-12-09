@@ -31,7 +31,7 @@ import java.net.URI
 import java.util.zip.ZipFile
 
 /**
- * GitHub Releases + multiple independent community accelerators.
+ * GitHub and Gitee Releases + multiple independent community accelerators.
  *
  * A chosen endpoint is used exclusively; AUTO retries the endpoints in order.
  * Downloads are first written to a temporary APK and validated before being
@@ -197,8 +197,12 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
     private suspend fun getGiteeDownloadUrl(tag: String): String? {
         return try {
             val network = remoteSource.getNetworkStream(GITEE_RELEASE_API, CHECK_TIMEOUT_MS)
-            if (network.code !in 200..299) return null
-            val json = network.stream?.bufferedReader()?.use { it.readText() } ?: return null
+            val stream = network.stream ?: return null
+            if (network.code !in 200..299) {
+                stream.close()
+                return null
+            }
+            val json = stream.bufferedReader().use { it.readText() }
             parseGiteeRelease(json)?.takeIf { it.versionTag == tag }?.apkUrl
         } catch (e: CancellationException) {
             throw e
@@ -214,10 +218,10 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
 
     private fun releasePageUrl(source: UpdateSource): String =
         if (source == UpdateSource.GITEE) GITEE_RELEASE_API else prefix(source) + RELEASE_PAGE
-    private fun downloadUrl(source: UpdateSource, tag: String): String =
-        if (source == UpdateSource.GITEE)
-            "https://gitee.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
-        else prefix(source) + "https://github.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
+    private fun downloadUrl(source: UpdateSource, tag: String): String {
+        require(source != UpdateSource.GITEE) { "Gitee download URLs must come from Release API metadata." }
+        return prefix(source) + "https://github.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
+    }
 
     private fun prefix(source: UpdateSource): String = when (source) {
         UpdateSource.AUTO, UpdateSource.GITHUB, UpdateSource.GITEE -> ""

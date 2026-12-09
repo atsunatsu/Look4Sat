@@ -1,11 +1,5 @@
 name: Mirror official Look4Sat release to Gitee
 on:
-  push:
-    branches: [feat/gitee-release-mirror]
-    paths:
-      - ".github/workflows/mirror-gitee-release.yml"
-      - "core/data/src/main/java/com/rtbishop/look4sat/core/data/repository/UpdateRepository.kt"
-      - "core/data/src/test/java/com/rtbishop/look4sat/core/data/repository/UpdateRepositoryTest.kt"
   workflow_dispatch:
     inputs:
       tag:
@@ -30,7 +24,7 @@ concurrency:
 
 jobs:
   mirror:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref == 'refs/heads/feat/gitee-release-mirror')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -43,10 +37,6 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$GITEE_TOKEN" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-              echo "::error::GITEE_TOKEN is required to validate the configured Gitee release mirror."
-              exit 1
-            fi
             echo "::warning::GITEE_TOKEN is not configured; GitHub release remains available. Configure it and rerun this mirror workflow."
             exit 0
           fi
