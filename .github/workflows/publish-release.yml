@@ -402,7 +402,12 @@ jobs:
           )"
           fi
           if [ -z "$NOTES" ]; then
-            NOTES="Look4Sat $VERSION (versionCode $CODE). Signed with the fork release key; installs over the previous release."
+            NOTES_FILE="docs/releases/$TAG.md"
+            if [ -f "$NOTES_FILE" ]; then
+              NOTES="$(cat "$NOTES_FILE")"
+            else
+              NOTES="Look4Sat $VERSION (versionCode $CODE). Signed with the fork release key; installs over the previous release."
+            fi
           fi
 
           CHECKSUM="$ASSET.sha256"
