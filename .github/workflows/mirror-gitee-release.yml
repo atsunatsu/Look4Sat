@@ -1,5 +1,11 @@
 name: Mirror official Look4Sat release to Gitee
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/mirror-gitee-release.yml"
+      - "core/data/src/main/java/com/rtbishop/look4sat/core/data/repository/UpdateRepository.kt"
+      - "core/data/src/test/java/com/rtbishop/look4sat/core/data/repository/UpdateRepositoryTest.kt"
   workflow_dispatch:
     inputs:
       tag:
@@ -24,7 +30,7 @@ concurrency:
 
 jobs:
   mirror:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.number == 159)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -37,8 +43,15 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$GITEE_TOKEN" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              echo "::error::GITEE_TOKEN is required to validate the configured Gitee release mirror."
+              exit 1
+            fi
             echo "::warning::GITEE_TOKEN is not configured; GitHub release remains available. Configure it and rerun this mirror workflow."
             exit 0
+          fi
+          if [[ -z "$TAG" ]]; then
+            TAG="v4.4.8-ba7opf.23.8"
           fi
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-ba7opf\.[0-9]+(\.[0-9]+)?$ ]]
           API=https://gitee.com/api/v5/repos/atsunatsu/Look4Sat
