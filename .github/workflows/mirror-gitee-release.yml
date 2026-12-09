@@ -97,27 +97,35 @@ jobs:
             echo "::error::Gitee release lookup returned HTTP $status."
             exit 1
           fi
-          ID="$(jq -er '.id | select(type == "number")' gitee-release.json)"
+          ID="$(jq -r 'if .id == null then empty else (.id | tostring) end' gitee-release.json)"
+          if [[ -z "$ID" ]]; then
+            API_ERROR="$(jq -r '.message // .error // "response did not contain an id"' gitee-release.json)"
+            echo "::error::Gitee did not return a release id: $API_ERROR"
+            exit 1
+          fi
           jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease != true' gitee-release.json >/dev/null
           # Gitee supplies the canonical browser_download_url for every attachment;
           # do not assume a GitHub-style /releases/download/{tag}/{name} URL.
           get_asset_url() {
             curl -fsS --max-time 30 -H "$AUTH_HEADER" "$API/releases/$ID/attach_files" |
-              jq -er --arg name "$1" '.[] | select(.name == $name) | .browser_download_url' | head -n 1
+              jq -r --arg name "$1" '(.assets // .)[]? | select(.name == $name) | .browser_download_url // empty' |
+              head -n 1
           }
+          APK_URL=""
           for file in "$ASSET.sha256" "$ASSET.build-info.txt" "$ASSET"; do
             URL="$(get_asset_url "$file" 2>/dev/null || true)"
             if [[ -z "$URL" ]]; then
               upload_result="$(curl -fsS --max-time 120 -X POST "$API/releases/$ID/attach_files" \
                 -H "$AUTH_HEADER" -F "file=@$file")"
-              URL="$(jq -er '.browser_download_url' <<< "$upload_result")"
+              URL="$(jq -r '.browser_download_url // empty' <<< "$upload_result")"
             fi
             [[ "$URL" =~ ^https://gitee\.com/ ]] || {
-              echo "::error::Gitee returned an unexpected attachment download URL."
+              echo "::error::Gitee did not return a valid browser_download_url for $file."
               exit 1
             }
             curl -fsSL --retry 3 --retry-all-errors --max-time 90 "$URL" -o mirrored-file
             cmp "$file" mirrored-file
+            if [[ "$file" == "$ASSET" ]]; then APK_URL="$URL"; fi
             echo "Verified identical mirror asset: $file"
           done
-          echo "Gitee mirror download: $(get_asset_url "$ASSET")"
+          echo "Gitee mirror download: $APK_URL"
