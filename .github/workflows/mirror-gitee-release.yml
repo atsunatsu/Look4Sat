@@ -86,7 +86,8 @@ jobs:
           AUTH_HEADER="Authorization: Bearer $GITEE_TOKEN"
           status="$(curl -sS --max-time 30 -H "$AUTH_HEADER" -o gitee-release.json -w '%{http_code}' "$API/releases/tags/$TAG")"
           echo "Gitee release lookup HTTP status: $status"
-          if [[ "$status" == 404 ]]; then
+          RELEASE_TYPE="$(jq -r 'type' gitee-release.json 2>/dev/null || echo invalid)"
+          if [[ "$status" == 404 || "$RELEASE_TYPE" == "null" ]]; then
             create_status="$(curl -sS --max-time 60 -X POST "$API/releases" \
               -H "$AUTH_HEADER" \
               --data-urlencode "tag_name=$TAG" \
