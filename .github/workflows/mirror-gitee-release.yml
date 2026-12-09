@@ -69,11 +69,12 @@ jobs:
             echo "::error::Gitee tag has not synchronized to the published GitHub commit. Rerun this workflow after mirror sync."
             exit 1
           fi
-          # Public reads use no token. Never send credentials to download redirects.
-          status="$(curl -sS --max-time 30 -o gitee-release.json -w '%{http_code}' "$API/releases/tags/$TAG")"
+          # Use the token only for API calls. Never send credentials to asset download redirects.
+          AUTH_HEADER="Authorization: Bearer $GITEE_TOKEN"
+          status="$(curl -sS --max-time 30 -H "$AUTH_HEADER" -o gitee-release.json -w '%{http_code}' "$API/releases/tags/$TAG")"
           if [[ "$status" == 404 ]]; then
             curl -fsS --max-time 60 -X POST "$API/releases" \
-              --data-urlencode "access_token=$GITEE_TOKEN" \
+              -H "$AUTH_HEADER" \
               --data-urlencode "tag_name=$TAG" \
               --data-urlencode "target_commitish=$COMMIT" \
               --data-urlencode "name=$(jq -r .name github-release.json)" \
@@ -85,18 +86,25 @@ jobs:
           fi
           ID="$(jq -er '.id | select(type == "number")' gitee-release.json)"
           jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease != true' gitee-release.json >/dev/null
-          # Publish checksum and build metadata before APK. Re-runs verify any
-          # existing file; never replace an existing mismatching release silently.
+          # Gitee supplies the canonical browser_download_url for every attachment;
+          # do not assume a GitHub-style /releases/download/{tag}/{name} URL.
+          get_asset_url() {
+            curl -fsS --max-time 30 -H "$AUTH_HEADER" "$API/releases/$ID/attach_files" |
+              jq -er --arg name "$1" '.[] | select(.name == $name) | .browser_download_url' | head -n 1
+          }
           for file in "$ASSET.sha256" "$ASSET.build-info.txt" "$ASSET"; do
-            URL="$PUBLIC/releases/download/$TAG/$file"
-            if curl -fsSL --max-time 90 "$URL" -o mirrored-file; then
-              cmp "$file" mirrored-file
-            else
-              curl -fsS --max-time 120 -X POST "$API/releases/$ID/attach_files" \
-                -F "access_token=$GITEE_TOKEN" -F "file=@$file" > upload-result.json
-              curl -fsSL --retry 3 --retry-all-errors --max-time 90 "$URL" -o mirrored-file
-              cmp "$file" mirrored-file
+            URL="$(get_asset_url "$file" 2>/dev/null || true)"
+            if [[ -z "$URL" ]]; then
+              upload_result="$(curl -fsS --max-time 120 -X POST "$API/releases/$ID/attach_files" \
+                -H "$AUTH_HEADER" -F "file=@$file")"
+              URL="$(jq -er '.browser_download_url' <<< "$upload_result")"
             fi
+            [[ "$URL" =~ ^https://gitee\.com/ ]] || {
+              echo "::error::Gitee returned an unexpected attachment download URL."
+              exit 1
+            }
+            curl -fsSL --retry 3 --retry-all-errors --max-time 90 "$URL" -o mirrored-file
+            cmp "$file" mirrored-file
             echo "Verified identical mirror asset: $file"
           done
-          echo "Gitee mirror download: $PUBLIC/releases/download/$TAG/$ASSET"
+          echo "Gitee mirror download: $(get_asset_url "$ASSET")"
