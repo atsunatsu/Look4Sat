@@ -184,24 +184,28 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
         return LatestRelease(tag, release.optString("name", tag), release.optString("body"), apkUrl)
     }
 
-    private fun isTrustedGiteeDownloadUrl(url: String?): Boolean = try {
-        val uri = url?.let(::URI) ?: return false
-        uri.scheme == "https" && uri.host == "gitee.com" &&
-            uri.userInfo == null && (uri.port == -1 || uri.port == 443)
-    } catch (_: Exception) {
-        false
+    private fun isTrustedGiteeDownloadUrl(url: String?): Boolean {
+        return try {
+            val uri = url?.let(::URI) ?: return false
+            uri.scheme == "https" && uri.host == "gitee.com" &&
+                uri.userInfo == null && (uri.port == -1 || uri.port == 443)
+        } catch (_: Exception) {
+            false
+        }
     }
 
-    private suspend fun getGiteeDownloadUrl(tag: String): String? = try {
-        val network = remoteSource.getNetworkStream(GITEE_RELEASE_API, CHECK_TIMEOUT_MS)
-        if (network.code !in 200..299) return null
-        val json = network.stream?.bufferedReader()?.use { it.readText() } ?: return null
-        parseGiteeRelease(json)?.takeIf { it.versionTag == tag }?.apkUrl
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        println("UpdateRepository Gitee fallback lookup failed: $e")
-        null
+    private suspend fun getGiteeDownloadUrl(tag: String): String? {
+        return try {
+            val network = remoteSource.getNetworkStream(GITEE_RELEASE_API, CHECK_TIMEOUT_MS)
+            if (network.code !in 200..299) return null
+            val json = network.stream?.bufferedReader()?.use { it.readText() } ?: return null
+            parseGiteeRelease(json)?.takeIf { it.versionTag == tag }?.apkUrl
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("UpdateRepository Gitee fallback lookup failed: $e")
+            null
+        }
     }
 
     private fun orderedSources(source: UpdateSource, preferred: UpdateSource? = null): List<UpdateSource> =
