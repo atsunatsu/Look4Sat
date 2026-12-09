@@ -85,22 +85,30 @@ jobs:
           # Use the token only for API calls. Never send credentials to asset download redirects.
           AUTH_HEADER="Authorization: Bearer $GITEE_TOKEN"
           status="$(curl -sS --max-time 30 -H "$AUTH_HEADER" -o gitee-release.json -w '%{http_code}' "$API/releases/tags/$TAG")"
+          echo "Gitee release lookup HTTP status: $status"
           if [[ "$status" == 404 ]]; then
-            curl -fsS --max-time 60 -X POST "$API/releases" \
+            create_status="$(curl -sS --max-time 60 -X POST "$API/releases" \
               -H "$AUTH_HEADER" \
               --data-urlencode "tag_name=$TAG" \
               --data-urlencode "target_commitish=$COMMIT" \
               --data-urlencode "name=$(jq -r .name github-release.json)" \
               --data-urlencode "body=$(jq -r .body github-release.json)" \
-              --data-urlencode "prerelease=false" > gitee-release.json
+              --data-urlencode "prerelease=false" \
+              -o gitee-release.json -w '%{http_code}')"
+            echo "Gitee release creation HTTP status: $create_status"
+            if [[ ! "$create_status" =~ ^2[0-9][0-9]$ ]]; then
+              API_ERROR="$(jq -r '.message // .error // empty' gitee-release.json 2>/dev/null || true)"
+              echo "::error::Gitee release creation failed (HTTP $create_status): $API_ERROR"
+              exit 1
+            fi
           elif [[ "$status" != 200 ]]; then
             echo "::error::Gitee release lookup returned HTTP $status."
             exit 1
           fi
           ID="$(jq -r 'if .id == null then empty else (.id | tostring) end' gitee-release.json)"
           if [[ -z "$ID" ]]; then
-            API_ERROR="$(jq -r '.message // .error // "response did not contain an id"' gitee-release.json)"
-            echo "::error::Gitee did not return a release id: $API_ERROR"
+            RESPONSE_SHAPE="$(jq -c 'if type == "object" then {type, keys: keys, id_type: (.id | type), message: (.message // null)} else {type} end' gitee-release.json 2>/dev/null || echo "non-JSON response")"
+            echo "::error::Gitee did not return a release id. Response shape: $RESPONSE_SHAPE"
             exit 1
           fi
           jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease != true' gitee-release.json >/dev/null
