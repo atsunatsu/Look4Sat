@@ -313,6 +313,7 @@ private fun updateSourceLabel(source: UpdateSource): String = stringResource(
     when (source) {
         UpdateSource.AUTO -> R.string.update_source_auto
         UpdateSource.GITHUB -> R.string.update_source_github
+        UpdateSource.GITEE -> R.string.update_source_gitee
         UpdateSource.GHFAST -> R.string.update_source_ghfast
         UpdateSource.LLKK -> R.string.update_source_llkk
         UpdateSource.MOEYY -> R.string.update_source_moeyy

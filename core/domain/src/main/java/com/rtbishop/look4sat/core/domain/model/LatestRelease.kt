@@ -28,7 +28,7 @@ data class LatestRelease(
 
 /** Which update endpoint to use. AUTO retries other endpoints when one fails. */
 enum class UpdateSource {
-    AUTO, GITHUB, GHFAST, LLKK, MOEYY;
+    AUTO, GITHUB, GITEE, GHFAST, LLKK, MOEYY;
 
     companion object {
         fun fromStored(value: String?): UpdateSource =

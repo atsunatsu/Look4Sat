@@ -31,7 +31,7 @@ class UpdateRepositoryTest {
         val result = UpdateRepository(remote).getLatestRelease(UpdateSource.AUTO) { seen += it }
         assertNotNull(result)
         assertEquals(tag, result!!.versionTag)
-        assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GHFAST), seen)
+        assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE, UpdateSource.GHFAST), seen)
         assertTrue(result.apkUrl!!.startsWith("https://ghfast.top/"))
     }
 
@@ -58,7 +58,7 @@ class UpdateRepositoryTest {
                 { seen += it }, { true }
             )
             assertTrue(ok)
-            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GHFAST), seen)
+            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE, UpdateSource.GHFAST), seen)
             assertTrue(dest.readBytes().contentEquals(apk))
             assertFalse(File(dest.parentFile, "${dest.nameWithoutExtension}.download.apk").exists())
         } finally {
@@ -124,13 +124,49 @@ class UpdateRepositoryTest {
             )
             assertTrue(ok)
             assertEquals(2, attempts)
-            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GHFAST), seen)
+            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE), seen)
             assertTrue(dest.exists())
             assertTrue(dest.readBytes().contentEquals(apk))
         } finally {
             dest.delete()
         }
     }
+
+    @Test fun giteeReturnsVersionAndNotesWithVersionedApk() = runBlocking {
+        val remote = FakeRemoteSource { url ->
+            if (url == "https://gitee.com/api/v5/repos/atsunatsu/Look4Sat/releases/latest") {
+                200 to giteeRelease().toByteArray()
+            } else 503 to null
+        }
+        val seen = mutableListOf<UpdateSource>()
+        val result = UpdateRepository(remote).getLatestRelease(UpdateSource.AUTO) { seen += it }
+        assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE), seen)
+        assertEquals(tag, result?.versionTag)
+        assertEquals("Notes", result?.body)
+        assertEquals("https://gitee.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk", result?.apkUrl)
+    }
+
+    @Test fun giteeWithoutApkOrWithPrereleaseIsNotAnUpdate() = runBlocking {
+        for (json in listOf(giteeRelease().replace(".apk", ".zip"), giteeRelease().replace("\"prerelease\":false", "\"prerelease\":true"))) {
+            val remote = FakeRemoteSource { 200 to json.toByteArray() }
+            assertNull(UpdateRepository(remote).getLatestRelease(UpdateSource.GITEE) {})
+        }
+    }
+
+    @Test fun manualGiteeDownloadUsesKnownHostAndVersion() = runBlocking {
+        val apk = smallApk()
+        val remote = FakeRemoteSource { 200 to apk }
+        val dest = File.createTempFile("look4sat-gitee-", ".apk")
+        try {
+            assertTrue(UpdateRepository(remote).downloadApk(release, dest, UpdateSource.GITEE, null, {}, { true }))
+            assertEquals(listOf("https://gitee.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"), remote.requests)
+            assertTrue(dest.readBytes().contentEquals(apk))
+        } finally {
+            dest.delete()
+        }
+    }
+
+    private fun giteeRelease() = """{"tag_name":"$tag","name":"Update","body":"Notes","prerelease":false,"assets":[{"name":"Look4Sat-${tag.removePrefix("v")}.apk"}]}"""
 
     private fun releasePage() = """
         <html><head><meta property="og:url" content="https://github.com/atsunatsu/Look4Sat/releases/tag/$tag">
