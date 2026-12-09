@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.net.URI
 import java.util.zip.ZipFile
 
 /**
@@ -80,7 +81,16 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
         if (!TAG_PATTERN.matches(tag)) return false
         for (candidate in orderedSources(source, preferred)) {
             onSourceChanged(candidate)
-            if (downloadCandidate(downloadUrl(candidate, tag), dest, validate)) return true
+            val url = if (candidate == UpdateSource.GITEE) {
+                if (preferred == UpdateSource.GITEE && isTrustedGiteeDownloadUrl(release.apkUrl)) {
+                    release.apkUrl
+                } else {
+                    getGiteeDownloadUrl(tag)
+                }
+            } else {
+                downloadUrl(candidate, tag)
+            } ?: continue
+            if (downloadCandidate(url, dest, validate)) return true
         }
         return false
     }
@@ -166,9 +176,32 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
         if (!TAG_PATTERN.matches(tag) || release.optBoolean("draft") || release.optBoolean("prerelease")) return null
         val name = "Look4Sat-${tag.removePrefix("v")}.apk"
         val assets = release.optJSONArray("assets") ?: return null
-        // Only report a release once its versioned APK is present.
-        if ((0 until assets.length()).none { assets.optJSONObject(it)?.optString("name") == name }) return null
-        return LatestRelease(tag, release.optString("name", tag), release.optString("body"), downloadUrl(UpdateSource.GITEE, tag))
+        val apkAsset = (0 until assets.length())
+            .mapNotNull { assets.optJSONObject(it) }
+            .firstOrNull { it.optString("name") == name } ?: return null
+        val apkUrl = apkAsset.optString("browser_download_url")
+            .takeIf(::isTrustedGiteeDownloadUrl) ?: return null
+        return LatestRelease(tag, release.optString("name", tag), release.optString("body"), apkUrl)
+    }
+
+    private fun isTrustedGiteeDownloadUrl(url: String?): Boolean = try {
+        val uri = url?.let(::URI) ?: return false
+        uri.scheme == "https" && uri.host == "gitee.com" &&
+            uri.userInfo == null && (uri.port == -1 || uri.port == 443)
+    } catch (_: Exception) {
+        false
+    }
+
+    private suspend fun getGiteeDownloadUrl(tag: String): String? = try {
+        val network = remoteSource.getNetworkStream(GITEE_RELEASE_API, CHECK_TIMEOUT_MS)
+        if (network.code !in 200..299) return null
+        val json = network.stream?.bufferedReader()?.use { it.readText() } ?: return null
+        parseGiteeRelease(json)?.takeIf { it.versionTag == tag }?.apkUrl
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("UpdateRepository Gitee fallback lookup failed: $e")
+        null
     }
 
     private fun orderedSources(source: UpdateSource, preferred: UpdateSource? = null): List<UpdateSource> =
