@@ -32,9 +32,9 @@ object Sources {
     }
 
     private val authskinHosts = mapOf(
-        "AuthSkin (EdgeOne)" to "https://satellite.api.authskin.xyz",
-        "AuthSkin (SCDN)" to "https://satellite.db.authskin.xyz",
-        "AuthSkin (Origin)" to "https://satellite.authskin.xyz"
+        "AzureOpenAPI (EdgeOne)" to "https://satellite.api.authskin.xyz",
+        "AzureOpenAPI (SCDN)" to "https://satellite.db.authskin.xyz",
+        "AzureOpenAPI (Origin)" to "https://satellite.authskin.xyz"
     )
     val authskinSatelliteDataUrls = authskinHosts.mapValues { (_, host) -> "$host/v1/esoi/csv" }
     val authskinTransceiversDataUrls = authskinHosts.mapValues { (_, host) -> "$host/v1/transmitters?raw=true" }
