@@ -1,8 +1,8 @@
 [versions]
 #noinspection UnusedVersionCatalogEntry
-appVersionCode = "627"
+appVersionCode = "628"
 #noinspection UnusedVersionCatalogEntry
-appVersionName = "4.4.8-ba7opf.23.9"
+appVersionName = "4.4.8-ba7opf.23.10"
 #noinspection UnusedVersionCatalogEntry
 compileSdk = "37"
 #noinspection UnusedVersionCatalogEntry
