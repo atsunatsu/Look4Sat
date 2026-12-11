@@ -19,7 +19,7 @@ TAG_RE = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+-ba7opf\.[0-9]+(?:\.[0-9]+)?")
 HOSTS = {
     "api.github.com", "github.com", "release-assets.githubusercontent.com",
     "objects.githubusercontent.com", "github-releases.githubusercontent.com",
-    "gitee.com", "giteeusercontent.com", "files.gitee.com",
+    "gitee.com", "foruda.gitee.com", "giteeusercontent.com", "files.gitee.com",
 }
 MAX_BYTES = 100 * 1024 * 1024
 
