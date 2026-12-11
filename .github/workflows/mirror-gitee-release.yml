@@ -105,18 +105,56 @@ jobs:
           jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease != true' gitee-release.json >/dev/null
           # Gitee supplies the canonical browser_download_url for every attachment;
           # do not assume a GitHub-style /releases/download/{tag}/{name} URL.
-          get_asset_url() {
-            curl -fsS --max-time 30 -H "$AUTH_HEADER" "$API/releases/$ID/attach_files" |
-              jq -r --arg name "$1" '(.assets // .)[]? | select(.name == $name) | .browser_download_url // empty' |
-              head -n 1
+          lookup_asset() {
+            local name="$1" listing
+            if ! listing="$(curl -fsS --retry 2 --retry-delay 2 --connect-timeout 10 --max-time 25 \
+              -H "$AUTH_HEADER" "$API/releases/tags/$TAG")"; then
+              return 2
+            fi
+            jq -r --arg name "$name" '
+              if (.assets | type) != "array" then error("Missing Gitee asset list")
+              else first(.assets[] | select(.name == $name) | .browser_download_url | select(type == "string")) // empty
+              end
+            ' <<< "$listing"
+          }
+          upload_missing_asset() {
+            local file="$1" url="" status="" rc=0 attempt limit
+            for attempt in 1 2 3; do
+              # After a timeout the server may have stored the file. Never
+              # POST again without a successful lookup of this exact filename.
+              url="$(lookup_asset "$file")" || return 1
+              if [[ -n "$url" ]]; then
+                printf '%s\n' "$url"
+                return 0
+              fi
+              limit=$((90 + 45 * attempt))
+              rc=0
+              status="$(curl -sS --http1.1 --connect-timeout 20 --max-time "$limit" \
+                -H "$AUTH_HEADER" -H 'Expect:' \
+                -F "file=@$file" -o upload-result.json -w '%{http_code}' \
+                "$API/releases/$ID/attach_files")" || rc=$?
+              if [[ "$rc" == 0 && "$status" =~ ^2[0-9][0-9]$ ]]; then
+                url="$(jq -r '.browser_download_url // empty' upload-result.json)" || return 1
+                if [[ -n "$url" ]]; then
+                  printf '%s\n' "$url"
+                  return 0
+                fi
+              fi
+              echo "::warning::Gitee upload $file attempt $attempt: curl=$rc HTTP=${status:-unknown}." >&2
+              if [[ "$rc" == 0 && "$status" =~ ^4[0-9][0-9]$ && "$status" != 408 && "$status" != 409 && "$status" != 429 ]]; then
+                return 1
+              fi
+              sleep "$((attempt * 10))"
+            done
+            url="$(lookup_asset "$file")" || return 1
+            [[ -n "$url" ]] || return 1
+            printf '%s\n' "$url"
           }
           APK_URL=""
           for file in "$ASSET.sha256" "$ASSET.build-info.txt" "$ASSET"; do
-            URL="$(get_asset_url "$file" 2>/dev/null || true)"
-            if [[ -z "$URL" ]]; then
-              upload_result="$(curl -fsS --connect-timeout 30 --max-time 600 -X POST "$API/releases/$ID/attach_files" \
-                -H "$AUTH_HEADER" -F "file=@$file")"
-              URL="$(jq -r '.browser_download_url // empty' <<< "$upload_result")"
+            if ! URL="$(upload_missing_asset "$file")"; then
+              echo "::error::Gitee mirror could not confirm the upload of $file."
+              exit 1
             fi
             [[ "$URL" =~ ^https://gitee\.com/ ]] || {
               echo "::error::Gitee did not return a valid browser_download_url for $file."
