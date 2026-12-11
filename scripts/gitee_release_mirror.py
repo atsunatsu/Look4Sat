@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Mirror the existing signed Look4Sat GitHub release from a Gitee runner."""
+
 import argparse
 import hashlib
 import json
@@ -17,9 +18,15 @@ GH = f"https://api.github.com/repos/{REPO}"
 GE = f"https://gitee.com/api/v5/repos/{REPO}"
 TAG_RE = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+-ba7opf\.[0-9]+(?:\.[0-9]+)?")
 HOSTS = {
-    "api.github.com", "github.com", "release-assets.githubusercontent.com",
-    "objects.githubusercontent.com", "github-releases.githubusercontent.com",
-    "gitee.com", "foruda.gitee.com", "giteeusercontent.com", "files.gitee.com",
+    "api.github.com",
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+    "gitee.com",
+    "foruda.gitee.com",
+    "giteeusercontent.com",
+    "files.gitee.com",
 }
 MAX_BYTES = 100 * 1024 * 1024
 
@@ -30,7 +37,13 @@ class MirrorError(RuntimeError):
 
 def check_url(url):
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or parsed.hostname not in HOSTS or parsed.username or parsed.password or parsed.port not in (None, 443):
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in HOSTS
+        or parsed.username
+        or parsed.password
+        or parsed.port not in (None, 443)
+    ):
         raise MirrorError("Unexpected download origin")
 
 
@@ -54,7 +67,9 @@ def read(url, token=None, payload=None, content_type=None, timeout=35):
         headers["Authorization"] = f"Bearer {token}"
     if content_type:
         headers["Content-Type"] = content_type
-    with OPENER.open(Request(url, data=payload, headers=headers), timeout=timeout) as response:
+    with OPENER.open(
+        Request(url, data=payload, headers=headers), timeout=timeout
+    ) as response:
         data = response.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise MirrorError("Release asset exceeded the size cap")
@@ -69,9 +84,16 @@ def tagged_commit(origin, tag):
     ref = f"refs/tags/{tag}"
     result = subprocess.run(
         ["git", "ls-remote", f"https://{origin}/{REPO}.git", ref, f"{ref}^{{}}"],
-        text=True, capture_output=True, timeout=30, check=True,
+        text=True,
+        capture_output=True,
+        timeout=30,
+        check=True,
     )
-    refs = dict(line.split()[::-1] for line in result.stdout.splitlines() if len(line.split()) == 2)
+    refs = dict(
+        line.split()[::-1]
+        for line in result.stdout.splitlines()
+        if len(line.split()) == 2
+    )
     return refs.get(f"{ref}^{{}}", refs.get(ref))
 
 
@@ -86,7 +108,11 @@ def safe_asset(entry, host, expected_name):
     url = entry.get("browser_download_url", "")
     check_url(url)
     parsed = urlsplit(url)
-    if parsed.hostname != host or not parsed.path.startswith(f"/{REPO}/releases/download/") or not parsed.path.endswith(f"/{expected_name}"):
+    if (
+        parsed.hostname != host
+        or not parsed.path.startswith(f"/{REPO}/releases/download/")
+        or not parsed.path.endswith(f"/{expected_name}")
+    ):
         raise MirrorError(f"Invalid {host} link for {expected_name}")
     return url
 
@@ -104,14 +130,23 @@ def gitee_release(tag, token=None):
 
 
 def create_release(tag, commit, github, token):
-    payload = urlencode({
-        "tag_name": tag, "target_commitish": commit,
-        "name": github.get("name") or tag, "body": github.get("body") or "",
-        "prerelease": "false",
-    }).encode()
+    payload = urlencode(
+        {
+            "tag_name": tag,
+            "target_commitish": commit,
+            "name": github.get("name") or tag,
+            "body": github.get("body") or "",
+            "prerelease": "false",
+        }
+    ).encode()
     try:
-        api(f"{GE}/releases", token=token, payload=payload,
-            content_type="application/x-www-form-urlencoded", timeout=60)
+        api(
+            f"{GE}/releases",
+            token=token,
+            payload=payload,
+            content_type="application/x-www-form-urlencoded",
+            timeout=60,
+        )
     except (TimeoutError, URLError, HTTPError):
         # An interrupted create may already be committed. Read before deciding.
         pass
@@ -124,9 +159,13 @@ def create_release(tag, commit, github, token):
 def upload(release_id, tag, name, data, token):
     boundary = secrets.token_hex(24)
     payload = (
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n"
-        "Content-Type: application/octet-stream\r\n\r\n"
-    ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
+        (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+        ).encode()
+        + data
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
     for attempt, timeout in enumerate((90, 135, 180), 1):
         release = gitee_release(tag, token)
         if release is None or release.get("id") != release_id:
@@ -136,8 +175,11 @@ def upload(release_id, tag, name, data, token):
             return current
         try:
             entry = api(
-                f"{GE}/releases/{release_id}/attach_files", token=token, payload=payload,
-                content_type=f"multipart/form-data; boundary={boundary}", timeout=timeout,
+                f"{GE}/releases/{release_id}/attach_files",
+                token=token,
+                payload=payload,
+                content_type=f"multipart/form-data; boundary={boundary}",
+                timeout=timeout,
             )
             if entry.get("browser_download_url"):
                 return entry
@@ -146,7 +188,10 @@ def upload(release_id, tag, name, data, token):
                 raise MirrorError(f"Gitee rejected {name}: HTTP {exc.code}") from None
         except (TimeoutError, URLError):
             pass
-        print(f"Upload attempt {attempt} for {name} did not return a confirmed attachment", flush=True)
+        print(
+            f"Upload attempt {attempt} for {name} did not return a confirmed attachment",
+            flush=True,
+        )
         time.sleep(10 * attempt)
     release = gitee_release(tag, token)
     if release and release.get("id") == release_id:
@@ -161,7 +206,11 @@ def mirror(tag, audit):
         raise MirrorError("Unexpected requested tag format")
     gh = api(f"{GH}/releases/tags/{tag}" if tag else f"{GH}/releases/latest")
     tag = gh.get("tag_name", "")
-    if not TAG_RE.fullmatch(tag) or gh.get("draft") is not False or gh.get("prerelease") is not False:
+    if (
+        not TAG_RE.fullmatch(tag)
+        or gh.get("draft") is not False
+        or gh.get("prerelease") is not False
+    ):
         raise MirrorError("Source is not an official Look4Sat release")
     base = f"Look4Sat-{tag[1:]}.apk"
     names = (base + ".sha256", base + ".build-info.txt", base)
@@ -169,7 +218,9 @@ def mirror(tag, audit):
     urls = {name: safe_asset(source[name], "github.com", name) for name in names}
     sha_data = read(urls[names[0]])
     info_data = read(urls[names[1]])
-    checksum = re.fullmatch(rf"([0-9a-fA-F]{{64}}) [ *]{re.escape(base)}\r?\n?", sha_data.decode())
+    checksum = re.fullmatch(
+        rf"([0-9a-fA-F]{{64}}) [ *]{re.escape(base)}\r?\n?", sha_data.decode()
+    )
     commit = re.search(r"(?m)^commit=([0-9a-f]{40})\r?$", info_data.decode())
     if not checksum or not commit:
         raise MirrorError("GitHub release checksum or build metadata is invalid")
@@ -178,7 +229,9 @@ def mirror(tag, audit):
     if source[base].get("digest") not in (None, f"sha256:{expected}"):
         raise MirrorError("GitHub asset digest does not match the checksum")
     if any(tagged_commit(host, tag) != commit for host in ("github.com", "gitee.com")):
-        raise MirrorError("GitHub and Gitee tags must both match the signed build commit")
+        raise MirrorError(
+            "GitHub and Gitee tags must both match the signed build commit"
+        )
     release = gitee_release(tag)
     existing = asset_index(release) if release else {}
     apk = read(urls[base], timeout=90)
@@ -187,12 +240,20 @@ def mirror(tag, audit):
     artifacts = dict(zip(names, (sha_data, info_data, apk)))
     missing = [name for name in names if name not in existing]
     for name in names:
-        if name in existing and read(safe_asset(existing[name], "gitee.com", name), timeout=90) != artifacts[name]:
-            raise MirrorError(f"Existing Gitee attachment differs: {name}; refusing to overwrite")
+        if (
+            name in existing
+            and read(safe_asset(existing[name], "gitee.com", name), timeout=90)
+            != artifacts[name]
+        ):
+            raise MirrorError(
+                f"Existing Gitee attachment differs: {name}; refusing to overwrite"
+            )
     if not audit and missing:
         token = os.environ.get("LOOK4SAT_MIRROR_TOKEN")
         if not token:
-            raise MirrorError("Set LOOK4SAT_MIRROR_TOKEN in the protected Gitee runner secret settings")
+            raise MirrorError(
+                "Set LOOK4SAT_MIRROR_TOKEN in the protected Gitee runner secret settings"
+            )
         if release is None:
             release = create_release(tag, commit, gh, token)
         release_id = release.get("id")
@@ -201,7 +262,9 @@ def mirror(tag, audit):
         for name in missing:
             upload(release_id, tag, name, artifacts[name], token)
     if audit and missing:
-        print(f"{tag}: official GitHub APK verified ({expected}); Gitee missing {', '.join(missing)}")
+        print(
+            f"{tag}: official GitHub APK verified ({expected}); Gitee missing {', '.join(missing)}"
+        )
         return 0
     if not audit and missing:
         # Resolve and verify the newly published files via anonymous metadata.
@@ -210,7 +273,10 @@ def mirror(tag, audit):
         if not all(name in index for name in names):
             raise MirrorError("Gitee Release is not yet publicly complete")
         for name in missing:
-            if read(safe_asset(index[name], "gitee.com", name), timeout=90) != artifacts[name]:
+            if (
+                read(safe_asset(index[name], "gitee.com", name), timeout=90)
+                != artifacts[name]
+            ):
                 raise MirrorError(f"New Gitee attachment differs: {name}")
     print(f"{tag}: GitHub and Gitee anonymous downloads verified ({expected})")
     return 0
@@ -225,25 +291,47 @@ def reconcile():
     pending = []
     for release in releases:
         tag = release.get("tag_name", "")
-        if not TAG_RE.fullmatch(tag) or release.get("draft") is not False or release.get("prerelease") is not False:
+        if (
+            not TAG_RE.fullmatch(tag)
+            or release.get("draft") is not False
+            or release.get("prerelease") is not False
+        ):
             continue
         core, extension = tag[1:].split("-ba7opf.")
-        if tuple(map(int, core.split("."))) + tuple(map(int, extension.split("."))) < (4, 4, 8, 23, 10):
+        if tuple(map(int, core.split("."))) + tuple(map(int, extension.split("."))) < (
+            4,
+            4,
+            8,
+            23,
+            10,
+        ):
             continue
         apk = f"Look4Sat-{tag[1:]}.apk"
         try:
             destination = gitee_release(tag)
             index = asset_index(destination) if destination else {}
-            if not all(name in index for name in (apk, apk + ".sha256", apk + ".build-info.txt")):
+            if not all(
+                name in index
+                for name in (apk, apk + ".sha256", apk + ".build-info.txt")
+            ):
                 pending.append(tag)
         except (MirrorError, HTTPError, ValueError, URLError, TimeoutError) as exc:
-            print(f"{tag}: cannot read mirror metadata ({type(exc).__name__})", flush=True)
+            print(
+                f"{tag}: cannot read mirror metadata ({type(exc).__name__})", flush=True
+            )
             failed = True
     # Bound duration; the next schedule will pick up the rest.
     for tag in pending[:2]:
         try:
             mirror(tag, False)
-        except (MirrorError, KeyError, ValueError, TimeoutError, URLError, subprocess.SubprocessError) as exc:
+        except (
+            MirrorError,
+            KeyError,
+            ValueError,
+            TimeoutError,
+            URLError,
+            subprocess.SubprocessError,
+        ) as exc:
             print(f"{tag}: {exc}", flush=True)
             failed = True
     if not pending and not failed:
@@ -256,7 +344,11 @@ def reconcile():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", default=os.environ.get("MIRROR_RELEASE_TAG", ""))
-    parser.add_argument("--reconcile", action="store_true", help="Fill gaps across recent stable releases")
+    parser.add_argument(
+        "--reconcile",
+        action="store_true",
+        help="Fill gaps across recent stable releases",
+    )
     parser.add_argument("--audit", action="store_true", help="Do not make any writes")
     args = parser.parse_args()
     try:
@@ -264,10 +356,21 @@ def main():
             return reconcile()
         return mirror(args.tag, args.audit)
     except HTTPError as exc:
-        print(f"Mirror failed: {urlsplit(exc.url).hostname} returned HTTP {exc.code}", flush=True)
-    except (MirrorError, KeyError, ValueError, TimeoutError, URLError, subprocess.SubprocessError) as exc:
+        print(
+            f"Mirror failed: {urlsplit(exc.url).hostname} returned HTTP {exc.code}",
+            flush=True,
+        )
+        return 1
+    except (
+        MirrorError,
+        KeyError,
+        ValueError,
+        TimeoutError,
+        URLError,
+        subprocess.SubprocessError,
+    ) as exc:
         print(f"Mirror failed: {exc}", flush=True)
-    return 1
+        return 1
 
 
 if __name__ == "__main__":
