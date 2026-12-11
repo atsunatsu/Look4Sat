@@ -1,0 +1,19 @@
+version: '1.0'
+name: mirror-look4sat-release
+displayName: Mirror signed Look4Sat release
+triggers:
+  schedule:
+    - cron: '17 */6 * * ?'
+stages:
+  - stage: mirror
+    name: mirror
+    displayName: Mirror official GitHub APK
+    strategy: fast
+    trigger: auto
+    steps:
+      - step: build@python
+        name: mirror-release
+        displayName: Verify, publish and download-check
+        pythonVersion: 3.9
+        commands:
+          - python3 scripts/gitee_release_mirror.py --reconcile
