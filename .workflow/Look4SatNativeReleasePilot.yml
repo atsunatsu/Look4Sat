@@ -1,0 +1,40 @@
+version: '1.0'
+name: look4sat-native-release-pilot
+displayName: Look4Sat native release pilot
+stages:
+  - stage: verify
+    name: verify
+    displayName: Verify and stage official APK
+    strategy: fast
+    trigger: auto
+    steps:
+      - step: build@python
+        name: stage-release
+        displayName: Download unchanged GitHub release assets
+        pythonVersion: '3.9'
+        commands:
+          - python3 scripts/gitee_stage_native_release.py
+        artifacts:
+          - name: NATIVE_RELEASE_BUNDLE
+            path:
+              - native-release
+  - stage: publish
+    name: publish
+    displayName: Publish new Gitee release after approval
+    strategy: fast
+    trigger: manual
+    steps:
+      - step: release@gitee
+        name: native-release
+        displayName: Publish without replacing existing releases
+        tagName: ${NATIVE_MIRROR_TAG}
+        releaseName: ${NATIVE_MIRROR_TAG}
+        description: native-release/release-notes.md
+        upstreamArtifact:
+          - NATIVE_RELEASE_BUNDLE
+        assertFiles:
+          - native-release/${NATIVE_MIRROR_APK}
+          - native-release/${NATIVE_MIRROR_APK}.sha256
+          - native-release/${NATIVE_MIRROR_APK}.build-info.txt
+        prerelease: false
+        allowUpdate: false
