@@ -33,6 +33,13 @@ jobs:
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
+      - name: Test Gitee release mirror downloader
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/gitee_release_mirror.py scripts/test_gitee_release_mirror.py
+          python3 scripts/test_gitee_release_mirror.py
+
       - name: Select checks for changed files
         id: scope
         working-directory: source
