@@ -72,6 +72,7 @@ class MirrorTests(unittest.TestCase):
         ge = {"id": 33, "assets": [entry("gitee.com", SHASUM), entry("gitee.com", BUILD_INFO)]}
         with patch.object(m, "api", return_value=self.gh), patch.object(m, "tagged_commit", return_value=COMMIT), \
              patch.object(m, "gitee_release", return_value=ge), patch.object(m, "read", side_effect=mocked_read), \
+             patch.object(m, "download", return_value=APK_BYTES), \
              patch.object(m, "upload") as upload, patch.object(m, "create_release") as create:
             self.assertEqual(m.mirror(TAG, True), 0)
             upload.assert_not_called()
@@ -93,8 +94,6 @@ class MirrorTests(unittest.TestCase):
             upload.assert_not_called()
 
     def test_wrong_source_hash_does_not_upload(self):
-        def wrong_apk(url, **kwargs):
-            return b"wrong apk bytes" if url.endswith(".apk") else mocked_read(url, **kwargs)
         with patch.object(m, "api", return_value=self.gh), patch.object(m, "tagged_commit", return_value=COMMIT), \
              patch.object(m, "gitee_release", return_value=None), patch.object(m, "read", side_effect=mocked_read), \
              patch.object(m, "download", return_value=b"wrong apk bytes"), \
