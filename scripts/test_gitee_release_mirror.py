@@ -1,4 +1,6 @@
 import hashlib
+import os
+import tempfile
 import importlib.util
 from pathlib import Path
 import unittest
@@ -53,6 +55,9 @@ class FakeResponse:
         return chunk
 
 
+    read1 = read
+
+
 class FakeOpener:
     def __init__(self, responses):
         self.responses = iter(responses)
@@ -72,7 +77,7 @@ class MirrorTests(unittest.TestCase):
         ge = {"id": 33, "assets": [entry("gitee.com", SHASUM), entry("gitee.com", BUILD_INFO)]}
         with patch.object(m, "api", return_value=self.gh), patch.object(m, "tagged_commit", return_value=COMMIT), \
              patch.object(m, "gitee_release", return_value=ge), patch.object(m, "read", side_effect=mocked_read), \
-             patch.object(m, "download", return_value=APK_BYTES), \
+             patch.object(m, "github_apk", return_value=APK_BYTES), \
              patch.object(m, "upload") as upload, patch.object(m, "create_release") as create:
             self.assertEqual(m.mirror(TAG, True), 0)
             upload.assert_not_called()
@@ -96,7 +101,7 @@ class MirrorTests(unittest.TestCase):
     def test_wrong_source_hash_does_not_upload(self):
         with patch.object(m, "api", return_value=self.gh), patch.object(m, "tagged_commit", return_value=COMMIT), \
              patch.object(m, "gitee_release", return_value=None), patch.object(m, "read", side_effect=mocked_read), \
-             patch.object(m, "download", return_value=b"wrong apk bytes"), \
+             patch.object(m, "github_apk", return_value=b"wrong apk bytes"), \
              patch.object(m, "create_release") as create:
             with self.assertRaisesRegex(m.MirrorError, "failed its signed-release checksum"):
                 m.mirror(TAG, False)
@@ -123,6 +128,44 @@ class MirrorTests(unittest.TestCase):
         with patch.object(m, "OPENER", opener), patch.object(m.time, "sleep"):
             self.assertEqual(m.download(url), b"abcdef")
         self.assertEqual(opener.requests[1][0].get_header("Range"), "bytes=3-")
+
+    def test_short_ranges_preserve_sub_block_progress(self):
+        opener = FakeOpener([
+            FakeResponse(206, {"Content-Range": "bytes 0-5/6"}, [b"ab", TimeoutError()]),
+            FakeResponse(206, {"Content-Range": "bytes 2-5/6"}, [b"cdef"]),
+        ])
+        with patch.dict(os.environ, clear=True), patch.object(m, "OPENER", opener), patch.object(m.time, "sleep"):
+            self.assertEqual(m.github_apk("https://github.com/", 6, HASH), b"abcdef")
+        self.assertEqual([r.get_header("Range") for r, _ in opener.requests], ["bytes=0-5", "bytes=2-5"])
+
+    def test_bad_ranges_are_rejected(self):
+        for status, value in [(200, ""), (206, "bytes 0-4/6"), (206, "bytes 0-5/7"),
+                              (206, "bytes 1-5/6"), (206, "bytes 0-5/*")]:
+            opener = FakeOpener([FakeResponse(status, {"Content-Range": value}, [b"abcdef"])])
+            with patch.dict(os.environ, clear=True), patch.object(m, "OPENER", opener), self.assertRaises(m.MirrorError):
+                m.github_apk("https://github.com/", 6, HASH)
+
+    def test_reconcile_staged_apk_only_and_verify_public_readback(self):
+        self.gh["assets"][0]["size"] = len(APK_BYTES)
+        ge = {"id": 33, "tag_name": TAG, "assets": [entry("gitee.com", n) for n in (SHASUM, BUILD_INFO)]}
+        complete = dict(ge, assets=ge["assets"] + [entry("gitee.com", APK)])
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "LOOK4SAT_STAGE_DIR": directory, "LOOK4SAT_MIRROR_TOKEN": "fixture",
+        }, clear=True), patch("sys.argv", ["mirror", "--reconcile"]), patch.object(
+            m, "api", side_effect=[[self.gh], self.gh] * 2
+        ), patch.object(m, "gitee_release", side_effect=[ge, ge, ge, ge, complete]), patch.object(
+            m, "tagged_commit", return_value=COMMIT
+        ), patch.object(m, "read", side_effect=mocked_read), patch.object(
+            m, "download", return_value=APK_BYTES
+        ) as public, patch.object(m, "upload") as upload:
+            staged = Path(directory, HASH + ".apk")
+            staged.write_bytes(b"x" * len(APK_BYTES))
+            self.assertEqual(m.main(), 1)
+            upload.assert_not_called()
+            staged.write_bytes(APK_BYTES)
+            self.assertEqual(m.main(), 0)
+            upload.assert_called_once_with(33, TAG, APK, APK_BYTES, "fixture")
+            public.assert_called_once_with(entry("gitee.com", APK)["browser_download_url"])
 
     def test_token_never_redirects(self):
         req = Request("https://gitee.com/api/v5/test", headers={"Authorization": "Bearer mock"})

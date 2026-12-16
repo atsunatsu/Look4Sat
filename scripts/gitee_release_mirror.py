@@ -183,6 +183,66 @@ def download(url, timeout=300, attempts=5):
     )
 
 
+def github_apk(url, size, expected):
+    """Use a mounted, content-addressed handoff or bounded CDN ranges."""
+    if type(size) is not int or not 0 < size <= MAX_BYTES:
+        raise MirrorError("Invalid GitHub asset size")
+    directory = os.environ.get("LOOK4SAT_STAGE_DIR")
+    if directory:
+        with open(os.path.join(directory, expected + ".apk"), "rb") as staged:
+            data = staged.read(size + 1)
+        if len(data) != size:
+            raise MirrorError("Invalid staged APK size")
+        return data
+
+    return ranged_apk(url, size)
+
+
+def ranged_apk(url, size):
+    check_url(url)
+    data = bytearray()
+    deadline = time.monotonic() + 600
+    failures = 0
+    while len(data) < size:
+        if time.monotonic() >= deadline:
+            raise MirrorError("APK transfer budget exhausted")
+        start = len(data)
+        end = min(start + 512 * 1024, size) - 1
+        headers = {"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity",
+                   "User-Agent": "Look4Sat-Release-Mirror/2"}
+        try:
+            with OPENER.open(Request(url, headers=headers), timeout=25) as response:
+                if response.getcode() != 206 or response.headers.get("Content-Range") != (
+                    f"bytes {start}-{end}/{size}"
+                ):
+                    raise MirrorError("Invalid GitHub APK range")
+                length = str(end - start + 1)
+                if response.headers.get("Content-Length", length) != length:
+                    raise MirrorError("Invalid GitHub APK range length")
+                while len(data) <= end:
+                    if time.monotonic() >= deadline:
+                        raise MirrorError("APK transfer budget exhausted")
+                    chunk = response.read1(min(16384, end + 1 - len(data)))
+                    if not chunk:
+                        raise TimeoutError()
+                    data.extend(chunk)
+                print(f"GitHub APK {len(data)}/{size}", flush=True)
+        except (OSError, IncompleteRead) as exc:
+            if isinstance(exc, HTTPError):
+                exc.close()
+                if exc.code < 500 and exc.code not in (408, 429):
+                    raise MirrorError(f"GitHub APK HTTP {exc.code}") from None
+                reason = f"HTTP {exc.code}"
+            else:
+                reason = type(exc.reason if isinstance(exc, URLError) else exc).__name__
+            failures += 1
+            print(f"GitHub APK {len(data)}/{size} ({reason})", flush=True)
+            if failures >= 12:
+                raise MirrorError("APK interruption budget exhausted") from None
+            time.sleep(min(failures, 5))
+    return bytes(data)
+
+
 def api(url, **kwargs):
     return json.loads(read(url, **kwargs))
 
@@ -341,7 +401,7 @@ def mirror(tag, audit):
         )
     release = gitee_release(tag)
     existing = asset_index(release) if release else {}
-    apk = download(urls[base])
+    apk = github_apk(urls[base], source[base].get("size"), expected)
     if hashlib.sha256(apk).hexdigest() != expected:
         raise MirrorError("GitHub APK failed its signed-release checksum")
     artifacts = dict(zip(names, (sha_data, info_data, apk)))
@@ -437,11 +497,11 @@ def reconcile():
             MirrorError,
             KeyError,
             ValueError,
-            TimeoutError,
-            URLError,
+            OSError,
+            IncompleteRead,
             subprocess.SubprocessError,
         ) as exc:
-            print(f"{tag}: {exc}", flush=True)
+            print(f"{tag}: {exc if isinstance(exc, MirrorError) else type(exc).__name__}", flush=True)
             failed = True
     if not pending and not failed:
         print("No missing assets in recent official releases")
@@ -474,11 +534,11 @@ def main():
         MirrorError,
         KeyError,
         ValueError,
-        TimeoutError,
-        URLError,
+        OSError,
+        IncompleteRead,
         subprocess.SubprocessError,
     ) as exc:
-        print(f"Mirror failed: {exc}", flush=True)
+        print(f"Mirror failed: {exc if isinstance(exc, MirrorError) else type(exc).__name__}", flush=True)
         return 1
 
 
