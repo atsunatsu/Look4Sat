@@ -20,7 +20,7 @@ HASH = hashlib.sha256(APK_BYTES).hexdigest()
 
 
 def entry(host, name):
-    return {"name": name, "browser_download_url": f"https://{host}/{m.REPO}/releases/download/{TAG}/{name}"}
+    return {"id": 123, "name": name, "browser_download_url": f"https://{host}/{m.REPO}/releases/download/{TAG}/{name}"}
 
 
 def mocked_read(url, **kwargs):
@@ -41,6 +41,12 @@ class FakeResponse:
 
     def __exit__(self, *args):
         return False
+
+    def geturl(self):
+        return "https://release-assets.githubusercontent.com/data?signature=hidden"
+
+    def close(self):
+        pass
 
     def getcode(self):
         return self.status
@@ -65,11 +71,17 @@ class FakeOpener:
 
     def open(self, request, timeout):
         self.requests.append((request, timeout))
-        return next(self.responses)
+        response = next(self.responses)
+        if isinstance(response, BaseException):
+            raise response
+        return response
 
 
 class MirrorTests(unittest.TestCase):
     def setUp(self):
+        sidecars = patch.object(m, "sidecar", side_effect=lambda a: mocked_read(a["browser_download_url"]))
+        sidecars.start()
+        self.addCleanup(sidecars.stop)
         self.gh = {"tag_name": TAG, "draft": False, "prerelease": False,
                    "assets": [entry("github.com", name) for name in (APK, SHASUM, BUILD_INFO)]}
 
@@ -134,16 +146,44 @@ class MirrorTests(unittest.TestCase):
             FakeResponse(206, {"Content-Range": "bytes 0-5/6"}, [b"ab", TimeoutError()]),
             FakeResponse(206, {"Content-Range": "bytes 2-5/6"}, [b"cdef"]),
         ])
-        with patch.dict(os.environ, clear=True), patch.object(m, "OPENER", opener), patch.object(m.time, "sleep"):
-            self.assertEqual(m.github_apk("https://github.com/", 6, HASH), b"abcdef")
+        with patch.dict(os.environ, clear=True), patch.object(m, "ASSET_OPENER", opener), patch.object(m.time, "sleep"):
+            self.assertEqual(m.github_apk(123, 6, HASH), b"abcdef")
         self.assertEqual([r.get_header("Range") for r, _ in opener.requests], ["bytes=0-5", "bytes=2-5"])
+
+        first, resumed = [r for r, _ in opener.requests]
+        self.assertEqual(first.full_url, f"{m.GH}/releases/assets/123")
+        self.assertEqual(first.get_header("Accept"), "application/octet-stream")
+        self.assertFalse(first.has_header("Authorization"))
+        self.assertEqual(m.urlsplit(resumed.full_url).hostname, "release-assets.githubusercontent.com")
+
+    def test_expired_cdn_url_refreshes_from_api_without_reset(self):
+        opener = FakeOpener([
+            FakeResponse(206, {"Content-Range": "bytes 0-5/6"}, [b"ab", TimeoutError()]),
+            m.HTTPError("https://release-assets.githubusercontent.com/", 403, "", {}, None),
+            FakeResponse(206, {"Content-Range": "bytes 2-5/6"}, [b"cdef"]),
+        ])
+        with patch.object(m, "ASSET_OPENER", opener), patch.object(m.time, "sleep"):
+            self.assertEqual(m.ranged_apk(123, 6), b"abcdef")
+        self.assertEqual(opener.requests[-1][0].full_url, m.asset_url(123))
+        self.assertEqual(opener.requests[-1][0].get_header("Range"), "bytes=2-5")
+
+    def test_asset_redirects_are_restricted(self):
+        for url in ("https://gitee.com/", "http://release-assets.githubusercontent.com/",
+                    "https://github.com/", "https://release-assets.githubusercontent.com.evil.invalid/"):
+            with self.assertRaises(m.MirrorError):
+                m.AssetRedirects().redirect_request(Request(m.asset_url(123)), None, 302, "", {}, url)
+
+    def test_json_is_not_an_apk(self):
+        opener = FakeOpener([FakeResponse(200, {"Content-Type": "application/json"}, [])])
+        with patch.object(m, "ASSET_OPENER", opener), self.assertRaisesRegex(m.MirrorError, "JSON"):
+            m.ranged_apk(123, 6)
 
     def test_bad_ranges_are_rejected(self):
         for status, value in [(200, ""), (206, "bytes 0-4/6"), (206, "bytes 0-5/7"),
                               (206, "bytes 1-5/6"), (206, "bytes 0-5/*")]:
             opener = FakeOpener([FakeResponse(status, {"Content-Range": value}, [b"abcdef"])])
-            with patch.dict(os.environ, clear=True), patch.object(m, "OPENER", opener), self.assertRaises(m.MirrorError):
-                m.github_apk("https://github.com/", 6, HASH)
+            with patch.dict(os.environ, clear=True), patch.object(m, "ASSET_OPENER", opener), self.assertRaises(m.MirrorError):
+                m.github_apk(123, 6, HASH)
 
     def test_reconcile_staged_apk_only_and_verify_public_readback(self):
         self.gh["assets"][0]["size"] = len(APK_BYTES)

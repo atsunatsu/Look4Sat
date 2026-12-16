@@ -183,7 +183,68 @@ def download(url, timeout=300, attempts=5):
     )
 
 
-def github_apk(url, size, expected):
+ASSET_HOSTS = {
+    "api.github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+}
+
+
+def check_asset_origin(url):
+    check_url(url)
+    if urlsplit(url).hostname not in ASSET_HOSTS:
+        raise MirrorError("Unexpected GitHub asset origin")
+
+
+class AssetRedirects(Redirects):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_asset_origin(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+ASSET_OPENER = build_opener(AssetRedirects())
+
+
+def asset_url(asset_id):
+    if type(asset_id) is not int or asset_id <= 0:
+        raise MirrorError("Invalid GitHub asset id")
+    return f"{GH}/releases/assets/{asset_id}"
+
+
+def open_asset(url, byte_range=None):
+    check_asset_origin(url)
+    headers = {
+        "Accept": "application/octet-stream",
+        "Accept-Encoding": "identity",
+        "User-Agent": "Look4Sat-Release-Mirror/3",
+    }
+    if byte_range:
+        headers["Range"] = byte_range
+    response = ASSET_OPENER.open(Request(url, headers=headers), timeout=25)
+    try:
+        check_asset_origin(response.geturl())
+        if "json" in response.headers.get("Content-Type", "").lower():
+            raise MirrorError("GitHub asset API returned JSON")
+        if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+            raise MirrorError("Unexpected asset encoding")
+        return response
+    except Exception:
+        response.close()
+        raise
+
+
+def sidecar(asset):
+    with open_asset(asset_url(asset["id"])) as response:
+        if response.getcode() != 200:
+            raise MirrorError("Invalid sidecar status")
+        data = response.read(65537)
+        if len(data) > 65536 or len(data) != asset["size"]:
+            raise MirrorError("Invalid sidecar size")
+        return data
+
+
+def github_apk(asset_id, size, expected):
     """Use a mounted, content-addressed handoff or bounded CDN ranges."""
     if type(size) is not int or not 0 < size <= MAX_BYTES:
         raise MirrorError("Invalid GitHub asset size")
@@ -195,11 +256,13 @@ def github_apk(url, size, expected):
             raise MirrorError("Invalid staged APK size")
         return data
 
-    return ranged_apk(url, size)
+    return ranged_apk(asset_id, size)
 
 
-def ranged_apk(url, size):
-    check_url(url)
+def ranged_apk(asset_id, size):
+    url = origin = asset_url(asset_id)
+    if type(size) is not int or not 0 < size <= MAX_BYTES:
+        raise MirrorError("Invalid GitHub asset size")
     data = bytearray()
     deadline = time.monotonic() + 600
     failures = 0
@@ -208,10 +271,11 @@ def ranged_apk(url, size):
             raise MirrorError("APK transfer budget exhausted")
         start = len(data)
         end = min(start + 512 * 1024, size) - 1
-        headers = {"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity",
-                   "User-Agent": "Look4Sat-Release-Mirror/2"}
         try:
-            with OPENER.open(Request(url, headers=headers), timeout=25) as response:
+            with open_asset(url, f"bytes={start}-{end}") as response:
+                # Reuse only in memory so each range need not spend an API call.
+                url = response.geturl()
+                host = urlsplit(url).hostname
                 if response.getcode() != 206 or response.headers.get("Content-Range") != (
                     f"bytes {start}-{end}/{size}"
                 ):
@@ -226,11 +290,13 @@ def ranged_apk(url, size):
                     if not chunk:
                         raise TimeoutError()
                     data.extend(chunk)
-                print(f"GitHub APK {len(data)}/{size}", flush=True)
+                print(f"{host} 206 {len(data)}/{size}", flush=True)
         except (OSError, IncompleteRead) as exc:
             if isinstance(exc, HTTPError):
                 exc.close()
-                if exc.code < 500 and exc.code not in (408, 429):
+                if url != origin and exc.code in (401, 403, 404, 618):
+                    url = origin
+                elif exc.code < 500 and exc.code not in (408, 429):
                     raise MirrorError(f"GitHub APK HTTP {exc.code}") from None
                 reason = f"HTTP {exc.code}"
             else:
@@ -382,9 +448,10 @@ def mirror(tag, audit):
     base = f"Look4Sat-{tag[1:]}.apk"
     names = (base + ".sha256", base + ".build-info.txt", base)
     source = asset_index(gh)
-    urls = {name: safe_asset(source[name], "github.com", name) for name in names}
-    sha_data = read(urls[names[0]])
-    info_data = read(urls[names[1]])
+    for name in names:
+        safe_asset(source[name], "github.com", name)
+    sha_data = sidecar(source[names[0]])
+    info_data = sidecar(source[names[1]])
     checksum = re.fullmatch(
         rf"([0-9a-fA-F]{{64}}) [ *]{re.escape(base)}\r?\n?", sha_data.decode()
     )
@@ -401,7 +468,7 @@ def mirror(tag, audit):
         )
     release = gitee_release(tag)
     existing = asset_index(release) if release else {}
-    apk = github_apk(urls[base], source[base].get("size"), expected)
+    apk = github_apk(source[base]["id"], source[base].get("size"), expected)
     if hashlib.sha256(apk).hexdigest() != expected:
         raise MirrorError("GitHub APK failed its signed-release checksum")
     artifacts = dict(zip(names, (sha_data, info_data, apk)))
