@@ -9,6 +9,7 @@ import re
 import secrets
 import subprocess
 import time
+from http.client import IncompleteRead
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -74,6 +75,112 @@ def read(url, token=None, payload=None, content_type=None, timeout=35):
     if len(data) > MAX_BYTES:
         raise MirrorError("Release asset exceeded the size cap")
     return data
+
+
+def download(url, timeout=300, attempts=5):
+    """Download a release asset with bounded retries and HTTP Range resume."""
+    check_url(url)
+    partial = bytearray()
+    expected_total = None
+    last_error = "unknown network error"
+
+    for attempt in range(1, attempts + 1):
+        headers = {
+            "User-Agent": "Look4Sat-Release-Mirror/1",
+            "Accept-Encoding": "identity",
+        }
+        if partial:
+            headers["Range"] = f"bytes={len(partial)}-"
+        try:
+            with OPENER.open(
+                Request(url, headers=headers), timeout=timeout
+            ) as response:
+                status = response.getcode()
+                content_length = response.headers.get("Content-Length")
+                content_range = response.headers.get("Content-Range", "")
+
+                if status == 206:
+                    match = re.fullmatch(
+                        r"bytes (\d+)-(\d+)/(\d+|\*)", content_range
+                    )
+                    if not match or int(match.group(1)) != len(partial):
+                        raise MirrorError("Invalid range response while resuming download")
+                    if match.group(3) != "*":
+                        expected_total = int(match.group(3))
+                    elif content_length is not None:
+                        expected_total = len(partial) + int(content_length)
+                elif status == 200:
+                    if partial:
+                        print(
+                            "Download server ignored Range; restarting from byte 0",
+                            flush=True,
+                        )
+                        partial.clear()
+                    expected_total = (
+                        int(content_length) if content_length is not None else None
+                    )
+                else:
+                    raise MirrorError(
+                        f"Unexpected asset download HTTP status: {status}"
+                    )
+
+                if content_length is not None and int(content_length) > MAX_BYTES:
+                    raise MirrorError("Release asset exceeded the size cap")
+                if expected_total is not None and expected_total > MAX_BYTES:
+                    raise MirrorError("Release asset exceeded the size cap")
+
+                while True:
+                    chunk = response.read(256 * 1024)
+                    if not chunk:
+                        break
+                    if len(partial) + len(chunk) > MAX_BYTES:
+                        raise MirrorError("Release asset exceeded the size cap")
+                    partial.extend(chunk)
+
+                if expected_total is not None and len(partial) != expected_total:
+                    raise TimeoutError(
+                        f"incomplete response ({len(partial)}/{expected_total} bytes)"
+                    )
+                if not partial:
+                    raise MirrorError("GitHub returned an empty release asset")
+                return bytes(partial)
+
+        except HTTPError as exc:
+            if exc.code == 416 and partial:
+                match = re.fullmatch(
+                    r"bytes \*/(\d+)", exc.headers.get("Content-Range", "")
+                )
+                if match and int(match.group(1)) == len(partial):
+                    return bytes(partial)
+                partial.clear()
+                last_error = "server rejected the resume range; restarting"
+            elif exc.code in (408, 409, 425, 429) or 500 <= exc.code < 600:
+                last_error = f"HTTP {exc.code}"
+            else:
+                raise MirrorError(
+                    f"Asset download returned HTTP {exc.code}"
+                ) from None
+        except IncompleteRead as exc:
+            if exc.partial:
+                if len(partial) + len(exc.partial) > MAX_BYTES:
+                    raise MirrorError("Release asset exceeded the size cap")
+                partial.extend(exc.partial)
+            last_error = "connection closed before download completed"
+        except (TimeoutError, URLError, OSError) as exc:
+            last_error = type(exc).__name__
+
+        if attempt < attempts:
+            print(
+                f"Asset download attempt {attempt}/{attempts} interrupted at "
+                f"{len(partial)} bytes ({last_error}); retrying",
+                flush=True,
+            )
+            time.sleep(min(5 * attempt, 30))
+
+    raise MirrorError(
+        f"Asset download failed after {attempts} attempts at "
+        f"{len(partial)} bytes ({last_error})"
+    )
 
 
 def api(url, **kwargs):
@@ -234,20 +341,21 @@ def mirror(tag, audit):
         )
     release = gitee_release(tag)
     existing = asset_index(release) if release else {}
-    apk = read(urls[base], timeout=90)
+    apk = download(urls[base])
     if hashlib.sha256(apk).hexdigest() != expected:
         raise MirrorError("GitHub APK failed its signed-release checksum")
     artifacts = dict(zip(names, (sha_data, info_data, apk)))
     missing = [name for name in names if name not in existing]
     for name in names:
-        if (
-            name in existing
-            and read(safe_asset(existing[name], "gitee.com", name), timeout=90)
-            != artifacts[name]
-        ):
-            raise MirrorError(
-                f"Existing Gitee attachment differs: {name}; refusing to overwrite"
+        if name in existing:
+            existing_url = safe_asset(existing[name], "gitee.com", name)
+            existing_data = (
+                download(existing_url) if name == base else read(existing_url, timeout=90)
             )
+            if existing_data != artifacts[name]:
+                raise MirrorError(
+                    f"Existing Gitee attachment differs: {name}; refusing to overwrite"
+                )
     if not audit and missing:
         token = os.environ.get("LOOK4SAT_MIRROR_TOKEN")
         if not token:
@@ -273,10 +381,11 @@ def mirror(tag, audit):
         if not all(name in index for name in names):
             raise MirrorError("Gitee Release is not yet publicly complete")
         for name in missing:
-            if (
-                read(safe_asset(index[name], "gitee.com", name), timeout=90)
-                != artifacts[name]
-            ):
+            mirrored_url = safe_asset(index[name], "gitee.com", name)
+            mirrored_data = (
+                download(mirrored_url) if name == base else read(mirrored_url, timeout=90)
+            )
+            if mirrored_data != artifacts[name]:
                 raise MirrorError(f"New Gitee attachment differs: {name}")
     print(f"{tag}: GitHub and Gitee anonymous downloads verified ({expected})")
     return 0

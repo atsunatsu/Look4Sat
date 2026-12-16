@@ -28,6 +28,41 @@ def mocked_read(url, **kwargs):
     raise AssertionError("Unexpected read")
 
 
+class FakeResponse:
+    def __init__(self, status, headers, chunks):
+        self.status = status
+        self.headers = headers
+        self.chunks = iter(chunks)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def getcode(self):
+        return self.status
+
+    def read(self, size):
+        try:
+            chunk = next(self.chunks)
+        except StopIteration:
+            return b""
+        if isinstance(chunk, BaseException):
+            raise chunk
+        return chunk
+
+
+class FakeOpener:
+    def __init__(self, responses):
+        self.responses = iter(responses)
+        self.requests = []
+
+    def open(self, request, timeout):
+        self.requests.append((request, timeout))
+        return next(self.responses)
+
+
 class MirrorTests(unittest.TestCase):
     def setUp(self):
         self.gh = {"tag_name": TAG, "draft": False, "prerelease": False,
@@ -37,6 +72,7 @@ class MirrorTests(unittest.TestCase):
         ge = {"id": 33, "assets": [entry("gitee.com", SHASUM), entry("gitee.com", BUILD_INFO)]}
         with patch.object(m, "api", return_value=self.gh), patch.object(m, "tagged_commit", return_value=COMMIT), \
              patch.object(m, "gitee_release", return_value=ge), patch.object(m, "read", side_effect=mocked_read), \
+             patch.object(m, "download", return_value=APK_BYTES), \
              patch.object(m, "upload") as upload, patch.object(m, "create_release") as create:
             self.assertEqual(m.mirror(TAG, True), 0)
             upload.assert_not_called()
@@ -58,14 +94,35 @@ class MirrorTests(unittest.TestCase):
             upload.assert_not_called()
 
     def test_wrong_source_hash_does_not_upload(self):
-        def wrong_apk(url, **kwargs):
-            return b"wrong apk bytes" if url.endswith(".apk") else mocked_read(url, **kwargs)
         with patch.object(m, "api", return_value=self.gh), patch.object(m, "tagged_commit", return_value=COMMIT), \
-             patch.object(m, "gitee_release", return_value=None), patch.object(m, "read", side_effect=wrong_apk), \
+             patch.object(m, "gitee_release", return_value=None), patch.object(m, "read", side_effect=mocked_read), \
+             patch.object(m, "download", return_value=b"wrong apk bytes"), \
              patch.object(m, "create_release") as create:
             with self.assertRaisesRegex(m.MirrorError, "failed its signed-release checksum"):
                 m.mirror(TAG, False)
             create.assert_not_called()
+
+    def test_download_resumes_after_midstream_timeout(self):
+        url = f"https://github.com/{m.REPO}/releases/download/{TAG}/{APK}"
+        opener = FakeOpener([
+            FakeResponse(200, {"Content-Length": "10"}, [b"abcd", TimeoutError("read timeout")]),
+            FakeResponse(206, {"Content-Range": "bytes 4-9/10", "Content-Length": "6"},
+                         [b"efgh", b"ij"]),
+        ])
+        with patch.object(m, "OPENER", opener), patch.object(m.time, "sleep"):
+            self.assertEqual(m.download(url), b"abcdefghij")
+        self.assertEqual(opener.requests[1][0].get_header("Range"), "bytes=4-")
+        self.assertEqual([timeout for _, timeout in opener.requests], [300, 300])
+
+    def test_download_restarts_when_server_ignores_range(self):
+        url = f"https://github.com/{m.REPO}/releases/download/{TAG}/{APK}"
+        opener = FakeOpener([
+            FakeResponse(200, {"Content-Length": "6"}, [b"abc", TimeoutError("read timeout")]),
+            FakeResponse(200, {"Content-Length": "6"}, [b"abcdef"]),
+        ])
+        with patch.object(m, "OPENER", opener), patch.object(m.time, "sleep"):
+            self.assertEqual(m.download(url), b"abcdef")
+        self.assertEqual(opener.requests[1][0].get_header("Range"), "bytes=3-")
 
     def test_token_never_redirects(self):
         req = Request("https://gitee.com/api/v5/test", headers={"Authorization": "Bearer mock"})
