@@ -72,6 +72,7 @@ def fetch(url, total=None):
                 print(host, status, len(data), flush=True)
     except Exception as exc:
         print(type(exc.reason if isinstance(exc, URLError) else exc).__name__, flush=True)
+        return None
     finally:
         signal.alarm(0)
 
