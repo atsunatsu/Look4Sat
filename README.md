@@ -34,7 +34,7 @@
 
 ## Screenshots
 
-Current BA7OPF Edition (v4.4.8-ba7opf.22.3).
+Current BA7OPF Edition (v4.4.8-ba7opf.24.0).
 
 <p align="center">
   <img src="docs/screenshots/grid-map.jpg" width="24%" alt="VUCC worked and marked grids" />
