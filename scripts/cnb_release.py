@@ -132,8 +132,8 @@ def source(tag):
 
 class Mirror:
     def __init__(self, slug, token, tag):
-        require(re.fullmatch(r"(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)+[Ll]ook4[Ss]at", slug)
-                and token and TAG.fullmatch(tag), "invalid CNB configuration or tag")
+        require(slug == "atsunatsu/Look4Sat" and token and TAG.fullmatch(tag),
+                "invalid CNB configuration or tag")
         self.slug, self.token, self.tag = slug, token, tag
         self.root = f"{API}/{slug}"
         self.public = f"https://cnb.cool/{slug}/-/releases"

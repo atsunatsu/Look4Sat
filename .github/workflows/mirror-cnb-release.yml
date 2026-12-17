@@ -30,11 +30,25 @@ jobs:
   mirror:
     if: >-
       github.repository == 'atsunatsu/Look4Sat' &&
-      ((github.event_name == 'release' && !github.event.release.prerelease && vars.CNB_REPOSITORY != '') ||
+      ((github.event_name == 'release' && !github.event.release.prerelease) ||
        (github.event_name != 'release' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Check destination and release authorization
+        env:
+          CONFIGURED_REPOSITORY: ${{ vars.CNB_REPOSITORY }}
+          HAS_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$CONFIGURED_REPOSITORY" && "$CONFIGURED_REPOSITORY" != "atsunatsu/Look4Sat" ]]; then
+            echo "::error::CNB_REPOSITORY conflicts with the approved destination."
+            exit 1
+          fi
+          if [[ "$HAS_RELEASE_TOKEN" != "true" ]]; then
+            echo "::error::CNB_RELEASE_TOKEN is unavailable to this workflow."
+            exit 1
+          fi
       - name: Load trusted main only, never execute the historical tag
         run: |
           set -euo pipefail
@@ -43,14 +57,9 @@ jobs:
       - name: Verify GitHub bytes, fill missing assets and check anonymous downloads
         working-directory: source
         env:
-          # Set this repository variable to the verified public CNB group/repo slug only.
-          CNB_REPOSITORY: ${{ vars.CNB_REPOSITORY }}
+          CNB_REPOSITORY: atsunatsu/Look4Sat
           CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          test -n "$CNB_REPOSITORY" && test -n "$CNB_RELEASE_TOKEN" || {
-            echo "::error::Configure CNB_REPOSITORY and CNB_RELEASE_TOKEN before publishing."
-            exit 1
-          }
           python3 scripts/cnb_release.py --tag "$TAG"

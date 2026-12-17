@@ -9,7 +9,7 @@ import cnb_release as c
 
 TAG = "v4.4.8-ba7opf.23.11"
 APK = "Look4Sat-" + TAG[1:] + ".apk"
-SLUG = "example/Look4Sat"
+SLUG = "atsunatsu/Look4Sat"
 SHA = "a" * 40
 TOKEN = "fake-test-only"
 ROOT = c.API + "/" + SLUG
@@ -130,6 +130,10 @@ class MirrorTests(unittest.TestCase):
         self.found = self.bad_confirm = True
         self.assertEqual(self.invoke(), 1)
         self.assertEqual(self.writes, [("POST", BASE + "/asset-upload-url")])
+
+    def test_wrong_owner_is_rejected(self):
+        with self.assertRaises(c.Blocked):
+            c.Mirror("other/Look4Sat", TOKEN, TAG)
 
     def test_no_bearer_redirect(self):
         req = Request(ROOT, headers={"Authorization": "Bearer fixture"})

@@ -452,7 +452,7 @@ jobs:
   # Releases made with github.token do not dispatch a second release workflow.
   mirror-cnb:
     needs: [build, sign-and-publish]
-    if: ${{ vars.CNB_REPOSITORY != '' && (github.event_name == 'push' || inputs.mode == 'release') }}
+    if: ${{ github.event_name == 'push' || inputs.mode == 'release' }}
     permissions:
       contents: read
     uses: ./.github/workflows/mirror-cnb-release.yml
