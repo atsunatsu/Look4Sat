@@ -1,0 +1,65 @@
+name: Mirror signed Look4Sat release to CNB
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published official GitHub tag
+        required: true
+        type: string
+        default: v4.4.8-ba7opf.23.10
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      CNB_RELEASE_TOKEN:
+        required: true
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: look4sat-cnb-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: >-
+      github.repository == 'atsunatsu/Look4Sat' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease) ||
+       (github.event_name != 'release' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check destination and release authorization
+        env:
+          CONFIGURED_REPOSITORY: ${{ vars.CNB_REPOSITORY }}
+          HAS_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$CONFIGURED_REPOSITORY" && "$CONFIGURED_REPOSITORY" != "atsunatsu/Look4Sat" ]]; then
+            echo "::error::CNB_REPOSITORY conflicts with the approved destination."
+            exit 1
+          fi
+          if [[ "$HAS_RELEASE_TOKEN" != "true" ]]; then
+            echo "::error::CNB_RELEASE_TOKEN is unavailable to this workflow."
+            exit 1
+          fi
+      - name: Load trusted main only, never execute the historical tag
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --single-branch --branch main https://github.com/atsunatsu/Look4Sat.git source
+          git -C source rev-parse HEAD
+      - name: Verify GitHub bytes, fill missing assets and check anonymous downloads
+        working-directory: source
+        env:
+          CNB_REPOSITORY: atsunatsu/Look4Sat
+          CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          python3 scripts/cnb_release.py --tag "$TAG"
