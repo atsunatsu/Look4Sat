@@ -448,3 +448,15 @@ jobs:
       tag: ${{ needs.build.outputs.tag }}
     secrets:
       GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+
+  # Releases made with github.token do not dispatch a second release workflow.
+  mirror-cnb:
+    needs: [build, sign-and-publish]
+    if: ${{ vars.CNB_REPOSITORY != '' && (github.event_name == 'push' || inputs.mode == 'release') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mirror-cnb-release.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
+    secrets:
+      CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}

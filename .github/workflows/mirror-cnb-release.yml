@@ -1,0 +1,56 @@
+name: Mirror signed Look4Sat release to CNB
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published official GitHub tag
+        required: true
+        type: string
+        default: v4.4.8-ba7opf.23.10
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      CNB_RELEASE_TOKEN:
+        required: true
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: look4sat-cnb-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: >-
+      github.repository == 'atsunatsu/Look4Sat' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease && vars.CNB_REPOSITORY != '') ||
+       (github.event_name != 'release' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Load trusted main only, never execute the historical tag
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --single-branch --branch main https://github.com/atsunatsu/Look4Sat.git source
+          git -C source rev-parse HEAD
+      - name: Verify GitHub bytes, fill missing assets and check anonymous downloads
+        working-directory: source
+        env:
+          # Set this repository variable to the verified public CNB group/repo slug only.
+          CNB_REPOSITORY: ${{ vars.CNB_REPOSITORY }}
+          CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          test -n "$CNB_REPOSITORY" && test -n "$CNB_RELEASE_TOKEN" || {
+            echo "::error::Configure CNB_REPOSITORY and CNB_RELEASE_TOKEN before publishing."
+            exit 1
+          }
+          python3 scripts/cnb_release.py --tag "$TAG"
