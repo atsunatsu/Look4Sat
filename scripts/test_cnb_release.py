@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import unittest
@@ -27,7 +28,7 @@ class MirrorTests(unittest.TestCase):
         self.saved = {}
         self.writes = []
         self.found = False
-        self.public = True
+        self.denied = None
         self.bad_confirm = False
         self.assets = [
             dict(name=n, state="uploaded", size=len(b), digest="sha256:" + c.digest(b),
@@ -41,6 +42,8 @@ class MirrorTests(unittest.TestCase):
     def transport(self, url, allowed, limit=None, *, method="GET", data=None, token=None):
         c.check_url(url, allowed)
         self.assertEqual(token, TOKEN if url.startswith(ROOT) else None)
+        if self.denied and self.denied in url:
+            raise HTTPError(url, 403, "sensitive error", {}, None)
         if method != "GET":
             self.writes.append((method, url))
         if url == f"https://api.github.com/repos/{c.SOURCE}/releases/tags/{TAG}":
@@ -50,8 +53,7 @@ class MirrorTests(unittest.TestCase):
         if url.startswith(PUBLIC + "/-/releases/download/" + TAG + "/"):
             return self.saved[url.split("/")[-1]]
         if url == ROOT:
-            return json.dumps(dict(visibility_level="Public" if self.public else "Private",
-                                   web_url=PUBLIC)).encode()
+            raise AssertionError("extra repository scope required")
         if url == ROOT + "/-/releases":
             self.assertFalse(self.found)
             self.assertEqual((data["tag_name"], data["target_commitish"]), (TAG, SHA))
@@ -121,10 +123,23 @@ class MirrorTests(unittest.TestCase):
     def test_destination_checks(self):
         self.dest_commit = "b" * 40
         self.assertEqual(self.invoke(), 1)
-        self.dest_commit = SHA
-        self.public = False
+        self.dest_commit = None
         self.assertEqual(self.invoke(), 1)
         self.assertFalse(self.writes)
+
+    def test_permission_denied_is_not_a_missing_release(self):
+        self.denied = "/-/releases/tags/"
+        with patch("sys.stderr", new_callable=io.StringIO) as log:
+            self.assertEqual(self.invoke(), 1)
+            self.assertEqual(log.getvalue().strip(), "Stopped: CNB read release HTTP 403")
+        self.assertFalse(self.writes)
+
+    def test_confirmation_failure_redacts_url_and_error(self):
+        self.denied = "/asset-upload-confirmation/"
+        with patch("sys.stderr", new_callable=io.StringIO) as log:
+            self.assertEqual(self.invoke(), 1)
+            self.assertEqual(log.getvalue().strip(), "Stopped: CNB confirm upload HTTP 403")
+        self.assertFalse(self.saved)
 
     def test_untrusted_confirmation_never_receives_token(self):
         self.found = self.bad_confirm = True
