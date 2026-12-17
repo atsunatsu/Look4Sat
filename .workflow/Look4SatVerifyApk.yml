@@ -1,0 +1,16 @@
+version: '1.0'
+name: look4sat-verify-apk
+displayName: Look4Sat 23.10 read-only APK verification
+stages:
+  - stage: probe
+    name: probe
+    displayName: Download the full official APK
+    strategy: fast
+    trigger: auto
+    steps:
+      - step: build@python
+        name: probe-github
+        displayName: Verify APK size and SHA-256
+        pythonVersion: '3.9'
+        commands:
+          - timeout -k 5 630 python3 scripts/gitee_verify_apk.py

@@ -1,0 +1,16 @@
+version: '1.0'
+name: look4sat-transport-probe
+displayName: Look4Sat anonymous APK probe
+stages:
+  - stage: probe
+    name: probe
+    displayName: Test GitHub byte ranges
+    strategy: fast
+    trigger: auto
+    steps:
+      - step: build@python
+        name: probe-github
+        displayName: Compare anonymous GitHub paths
+        pythonVersion: '3.9'
+        commands:
+          - timeout -k 2 50 python3 scripts/gitee_probe.py
