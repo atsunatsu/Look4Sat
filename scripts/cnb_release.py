@@ -139,14 +139,27 @@ class Mirror:
         self.public = f"https://cnb.cool/{slug}/-/releases"
 
     def api(self, path, method="GET", data=None):
-        body = request(self.root + path, ("api.cnb.cool",), method=method, data=data, token=self.token)
+        if method == "GET":
+            operation = "read release"
+        elif path == "/-/releases":
+            operation = "create release"
+        elif path.endswith("/asset-upload-url"):
+            operation = "request upload"
+        else:
+            operation = "confirm upload"
+        try:
+            body = request(self.root + path, ("api.cnb.cool",), method=method,
+                           data=data, token=self.token)
+        except HTTPError as error:
+            if method == "GET" and error.code == 404:
+                raise
+            # Never log the request URL (confirmation token), headers or error body.
+            raise Blocked(f"CNB {operation} HTTP {error.code}") from None
         return json.loads(body) if body else None
 
     def destination(self, commit, wait=False):
-        repo = self.api("")
-        require(repo["visibility_level"] == "Public"
-                and repo["web_url"].rstrip("/").lower() == f"https://cnb.cool/{self.slug}".lower(),
-                "CNB repository is not the configured public mirror")
+        # The exact approved URL is pinned in __init__. Anonymous git ls-remote
+        # with redirects disabled proves public access without repo-basic-info:r.
         for attempt in range(11):
             try:
                 target = revision("cnb.cool", self.slug, self.tag)
@@ -157,6 +170,7 @@ class Mirror:
                 time.sleep(30)
                 continue
             require(target == commit, "CNB tag mismatch")
+            print(f"Verified public CNB tag {self.tag} commit={target}", flush=True)
             return
 
     def lookup(self):
@@ -211,6 +225,7 @@ class Mirror:
             if name in present:
                 continue
             if name not in self.inventory(rid):
+                print(f"Adding missing CNB attachment {name}", flush=True)
                 self.upload(rid, name, data)
             self.verify(name, data)
         require(files.keys() <= self.inventory(rid), "CNB attachments incomplete")
