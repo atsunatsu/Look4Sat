@@ -102,7 +102,7 @@ Current BA7OPF Edition (v4.4.8-ba7opf.22.3).
 
 ## Getting started
 
-1. Install the APK from [GitHub Releases](https://github.com/atsunatsu/Look4Sat/releases/latest).
+1. Install the APK from [GitHub Releases](https://github.com/atsunatsu/Look4Sat/releases/latest) or the [CNB mirror](https://cnb.cool/atsunatsu/Look4Sat/-/releases).
 2. Open **Settings** and set your station location. Use an accurate latitude/longitude or Maidenhead locator.
 3. Update the satellite orbital data sources.
 4. Select a satellite to inspect its next passes, open the radar, or view its ground track on the map.
@@ -113,7 +113,7 @@ For reliable predictions, keep orbital elements up to date and make sure your st
 ## Download and compatibility
 
 - **Minimum Android version:** Android 7.0 (API 24).
-- **Download:** [Latest APK and release notes](https://github.com/atsunatsu/Look4Sat/releases/latest).
+- **Download:** [GitHub Releases](https://github.com/atsunatsu/Look4Sat/releases/latest) or [CNB Releases](https://cnb.cool/atsunatsu/Look4Sat/-/releases).
 - **Package ID:** `cn.ba7opf.look4sat`. This fork uses a different application ID from upstream, so it installs as a separate app and does not share the upstream app's local data.
 
 Please use the release notes to review changes before updating.

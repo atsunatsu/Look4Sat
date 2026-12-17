@@ -24,15 +24,15 @@ class UpdateRepositoryTest {
 
     @Test fun automaticCheckFallsBackToMirrorAfterGithubError() = runBlocking {
         val remote = FakeRemoteSource { url ->
-            if (url.startsWith("https://ghfast.top/")) 200 to releasePage().toByteArray()
+            if (url == cnbReleasePage) 200 to cnbRelease().toByteArray()
             else 503 to null
         }
         val seen = mutableListOf<UpdateSource>()
         val result = UpdateRepository(remote).getLatestRelease(UpdateSource.AUTO) { seen += it }
         assertNotNull(result)
         assertEquals(tag, result!!.versionTag)
-        assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE, UpdateSource.GHFAST), seen)
-        assertTrue(result.apkUrl!!.startsWith("https://ghfast.top/"))
+        assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.CNB), seen)
+        assertTrue(result.apkUrl == cnbApkUrl)
     }
 
     @Test fun manualSourceDoesNotSilentlySwitchMirrors() = runBlocking {
@@ -47,7 +47,7 @@ class UpdateRepositoryTest {
     @Test fun automaticDownloadRetriesAfterInvalidProxyResponse() = runBlocking {
         val apk = smallApk()
         val remote = FakeRemoteSource { url ->
-            if (url.startsWith("https://ghfast.top/")) 200 to apk
+            if (url == cnbApkUrl) 200 to apk
             else 200 to "<html>Proxy error</html>".toByteArray()
         }
         val dest = File.createTempFile("look4sat-update-", ".apk")
@@ -58,7 +58,7 @@ class UpdateRepositoryTest {
                 { seen += it }, { true }
             )
             assertTrue(ok)
-            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE, UpdateSource.GHFAST), seen)
+            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.CNB), seen)
             assertTrue(dest.readBytes().contentEquals(apk))
             assertFalse(File(dest.parentFile, "${dest.nameWithoutExtension}.download.apk").exists())
         } finally {
@@ -86,7 +86,7 @@ class UpdateRepositoryTest {
 
     @Test fun manuallySelectedDownloadNeverFallsBackToAnotherProvider() = runBlocking {
         val remote = FakeRemoteSource { url ->
-            if (url.startsWith("https://ghfast.top/")) 200 to smallApk()
+            if (url == cnbApkUrl) 200 to smallApk()
             else 200 to "<html>Invalid proxy response</html>".toByteArray()
         }
         val dest = File.createTempFile("look4sat-manual-", ".apk")
@@ -94,7 +94,7 @@ class UpdateRepositoryTest {
         try {
             val seen = mutableListOf<UpdateSource>()
             val ok = UpdateRepository(remote).downloadApk(
-                release, dest, UpdateSource.GITHUB, UpdateSource.GHFAST,
+                release, dest, UpdateSource.GITHUB, UpdateSource.CNB,
                 { seen += it }, { true }
             )
             assertFalse(ok)
@@ -124,7 +124,7 @@ class UpdateRepositoryTest {
             )
             assertTrue(ok)
             assertEquals(2, attempts)
-            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE, UpdateSource.GHFAST), seen)
+            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.CNB), seen)
             assertTrue(dest.exists())
             assertTrue(dest.readBytes().contentEquals(apk))
         } finally {
@@ -132,88 +132,100 @@ class UpdateRepositoryTest {
         }
     }
 
-    @Test fun giteeReturnsVersionAndNotesWithVersionedApk() = runBlocking {
-        val remote = FakeRemoteSource { url ->
-            if (url == giteeApiUrl) {
-                200 to giteeRelease().toByteArray()
-            } else 503 to null
-        }
-        val seen = mutableListOf<UpdateSource>()
-        val result = UpdateRepository(remote).getLatestRelease(UpdateSource.AUTO) { seen += it }
-        assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE), seen)
+    @Test fun cnbPublicPageReturnsNotesAndVersionedApk() = runBlocking {
+        val remote = FakeRemoteSource { 200 to cnbRelease().toByteArray() }
+        val result = UpdateRepository(remote).getLatestRelease(UpdateSource.CNB) {}
         assertEquals(tag, result?.versionTag)
         assertEquals("Notes", result?.body)
-        assertEquals(giteeApkUrl, result?.apkUrl)
+        assertEquals(cnbApkUrl, result?.apkUrl)
+        assertEquals(listOf(cnbReleasePage), remote.requests)
     }
 
-    @Test fun giteeWithoutApkOrWithPrereleaseIsNotAnUpdate() = runBlocking {
-        for (json in listOf(giteeRelease().replace(".apk", ".zip"), giteeRelease().replace("\"prerelease\":false", "\"prerelease\":true"))) {
-            val remote = FakeRemoteSource { 200 to json.toByteArray() }
-            assertNull(UpdateRepository(remote).getLatestRelease(UpdateSource.GITEE) {})
+    @Test fun cnbSkipsDraftsPrereleasesAndReleasesWithoutMatchingApk() = runBlocking {
+        val payloads = listOf(
+            cnbRelease(cnbEntry(draft = true)),
+            cnbRelease(cnbEntry(prerelease = true)),
+            cnbRelease(cnbEntry(assets = "[]")),
+            cnbRelease(cnbEntry(assets = cnbAssets(path = "https://evil.test/package.apk"))),
+            "<html>CNB login</html>"
+        )
+        for (payload in payloads) {
+            val remote = FakeRemoteSource { 200 to payload.toByteArray() }
+            assertNull(UpdateRepository(remote).getLatestRelease(UpdateSource.CNB) {})
         }
     }
 
-    @Test fun emptyGiteeLatestReleaseIsNotAnUpdate() = runBlocking {
-        val remote = FakeRemoteSource { 200 to "null".toByteArray() }
-        assertNull(UpdateRepository(remote).getLatestRelease(UpdateSource.GITEE) {})
+    @Test fun cnbSkipsIncompleteNewerReleaseForFirstEligibleVersion() = runBlocking {
+        val incomplete = cnbEntry(assets = "[]").replace(tag, "v4.4.8-ba7opf.20.4")
+        val remote = FakeRemoteSource { 200 to cnbRelease(incomplete, cnbEntry()).toByteArray() }
+        assertEquals(tag, UpdateRepository(remote).getLatestRelease(UpdateSource.CNB) {}?.versionTag)
     }
 
-    @Test fun manualGiteeDownloadUsesApiReturnedAssetUrl() = runBlocking {
+    @Test fun manualCnbDownloadUsesPinnedTagNotUntrustedMetadata() = runBlocking {
         val apk = smallApk()
-        val remote = FakeRemoteSource { url ->
-            when (url) {
-                giteeApiUrl -> 200 to giteeRelease().toByteArray()
-                giteeApkUrl -> 200 to apk
-                else -> 404 to null
-            }
-        }
-        val dest = File.createTempFile("look4sat-gitee-", ".apk")
+        val remote = FakeRemoteSource { url -> if (url == cnbApkUrl) 200 to apk else 404 to null }
+        val dest = File.createTempFile("look4sat-cnb-", ".apk")
         try {
-            assertTrue(UpdateRepository(remote).downloadApk(release, dest, UpdateSource.GITEE, null, {}, { true }))
-            assertEquals(listOf(giteeApiUrl, giteeApkUrl), remote.requests)
-            assertTrue(dest.readBytes().contentEquals(apk))
+            assertTrue(UpdateRepository(remote).downloadApk(
+                release.copy(apkUrl = "https://evil.test/package.apk"), dest, UpdateSource.CNB,
+                null, {}, { true }
+            ))
+            assertEquals(listOf(cnbApkUrl), remote.requests)
         } finally {
             dest.delete()
         }
     }
 
-    @Test fun giteeRejectsNonHttpsOrForeignAssetUrls() = runBlocking {
-        for (url in listOf("http://gitee.com/file.apk", "https://gitee.com.evil.test/file.apk", "https://example.com/file.apk")) {
-            val remote = FakeRemoteSource { 200 to giteeRelease(url).toByteArray() }
-            assertNull(UpdateRepository(remote).getLatestRelease(UpdateSource.GITEE) {})
-        }
-    }
-
-    @Test fun automaticDownloadFallsBackToApiReturnedGiteeAsset() = runBlocking {
+    @Test fun automaticDownloadKeepsExactVersionAndFallsBackFromCnbToGithub() = runBlocking {
         val apk = smallApk()
         val githubUrl = "https://github.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
-        val remote = FakeRemoteSource { url ->
-            when (url) {
-                githubUrl -> 200 to "<html>Proxy error</html>".toByteArray()
-                giteeApiUrl -> 200 to giteeRelease().toByteArray()
-                giteeApkUrl -> 200 to apk
-                else -> 503 to null
-            }
-        }
-        val dest = File.createTempFile("look4sat-auto-gitee-", ".apk")
+        val remote = FakeRemoteSource { url -> if (url == githubUrl) 200 to apk else 404 to null }
+        val dest = File.createTempFile("look4sat-auto-cnb-", ".apk")
         try {
             val seen = mutableListOf<UpdateSource>()
-            val ok = UpdateRepository(remote).downloadApk(
-                release, dest, UpdateSource.AUTO, UpdateSource.GITHUB,
-                { seen += it }, { true }
-            )
-            assertTrue(ok)
-            assertEquals(listOf(UpdateSource.GITHUB, UpdateSource.GITEE), seen)
-            assertEquals(listOf(githubUrl, giteeApiUrl, giteeApkUrl), remote.requests)
-            assertTrue(dest.readBytes().contentEquals(apk))
+            assertTrue(UpdateRepository(remote).downloadApk(
+                release, dest, UpdateSource.AUTO, UpdateSource.CNB, { seen += it }, { true }
+            ))
+            assertEquals(listOf(UpdateSource.CNB, UpdateSource.GITHUB), seen)
+            assertEquals(listOf(cnbApkUrl, githubUrl), remote.requests)
         } finally {
             dest.delete()
         }
     }
 
-    private val giteeApiUrl = "https://gitee.com/api/v5/repos/atsunatsu/Look4Sat/releases/latest"
-    private val giteeApkUrl = "https://gitee.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
-    private fun giteeRelease(url: String = giteeApkUrl) = """{"tag_name":"$tag","name":"Update","body":"Notes","prerelease":false,"assets":[{"name":"Look4Sat-${tag.removePrefix("v")}.apk","browser_download_url":"$url"}]}"""
+    @Test fun removedSourcePreferencesReturnToAutomatic() {
+        for (legacy in listOf("GITEE", "GHFAST", "LLKK", "MOEYY")) {
+            assertEquals(UpdateSource.AUTO, UpdateSource.fromStored(legacy))
+        }
+        assertEquals(UpdateSource.CNB, UpdateSource.fromStored("CNB"))
+        assertEquals(UpdateSource.GITHUB, UpdateSource.fromStored("GITHUB"))
+    }
+
+    @Test fun githubSuccessDoesNotNeedMirrorMetadata() = runBlocking {
+        val remote = FakeRemoteSource { 200 to releasePage().toByteArray() }
+        val seen = mutableListOf<UpdateSource>()
+        assertEquals(tag, UpdateRepository(remote).getLatestRelease(UpdateSource.AUTO) { seen += it }?.versionTag)
+        assertEquals(listOf(UpdateSource.GITHUB), seen)
+    }
+
+    private val cnbReleasePage = "https://cnb.cool/atsunatsu/Look4Sat/-/releases"
+    private val cnbAssetName = "Look4Sat-${tag.removePrefix("v")}.apk"
+    private val cnbPath = "/atsunatsu/Look4Sat/-/releases/download/$tag/$cnbAssetName"
+    private val cnbApkUrl = "https://cnb.cool$cnbPath"
+
+    private fun cnbAssets(path: String = cnbPath) = """[{"name":"$cnbAssetName","path":"$path"}]"""
+
+    private fun cnbEntry(draft: Boolean = false, prerelease: Boolean = false, assets: String = cnbAssets()) =
+        """{"tag_ref":"refs/tags/$tag","title":"Update","body":"Notes","is_draft":$draft,"is_prerelease":$prerelease,"assets":$assets}"""
+
+    private fun cnbRelease(vararg entries: String): String {
+        val releases = (if (entries.isEmpty()) listOf(cnbEntry()) else entries.toList()).joinToString()
+        return """
+            <html><script id="__NEXT_DATA__" type="application/json">
+            {"props":{"pageProps":{"initialState":{"slug":{"repo":{"releases":{"list":{"data":{"releases":[$releases]}}}}}}}}}
+            </script></html>
+        """.trimIndent()
+    }
 
     private fun releasePage() = """
         <html><head><meta property="og:url" content="https://github.com/atsunatsu/Look4Sat/releases/tag/$tag">
