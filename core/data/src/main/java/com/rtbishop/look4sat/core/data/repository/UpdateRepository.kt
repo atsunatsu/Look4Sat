@@ -27,11 +27,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.net.URI
 import java.util.zip.ZipFile
 
 /**
- * GitHub and Gitee Releases + multiple independent community accelerators.
+ * Official GitHub Releases and the project’s CNB mirror.
  *
  * A chosen endpoint is used exclusively; AUTO retries the endpoints in order.
  * Downloads are first written to a temporary APK and validated before being
@@ -51,9 +50,13 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
             val url = releasePageUrl(candidate)
             try {
                 val network = remoteSource.getNetworkStream(url, CHECK_TIMEOUT_MS)
-                val page = network.stream?.bufferedReader()?.use { it.readText() } ?: continue
-                if (network.code !in 200..299) continue
-                val release = if (candidate == UpdateSource.GITEE) parseGiteeRelease(page) else parseRelease(page, candidate)
+                val stream = network.stream ?: continue
+                if (network.code !in 200..299) {
+                    stream.close()
+                    continue
+                }
+                val page = stream.bufferedReader().use { it.readText() }
+                val release = if (candidate == UpdateSource.CNB) parseCnbRelease(page) else parseGithubRelease(page)
                 release?.let { return@withContext it }
             } catch (e: CancellationException) {
                 throw e
@@ -81,15 +84,7 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
         if (!TAG_PATTERN.matches(tag)) return false
         for (candidate in orderedSources(source, preferred)) {
             onSourceChanged(candidate)
-            val url = if (candidate == UpdateSource.GITEE) {
-                if (preferred == UpdateSource.GITEE && isTrustedGiteeDownloadUrl(release.apkUrl)) {
-                    release.apkUrl
-                } else {
-                    getGiteeDownloadUrl(tag)
-                }
-            } else {
-                downloadUrl(candidate, tag)
-            } ?: continue
+            val url = downloadUrl(candidate, tag)
             if (downloadCandidate(url, dest, validate)) return true
         }
         return false
@@ -147,7 +142,7 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
         false
     }
 
-    private fun parseRelease(html: String, source: UpdateSource): LatestRelease? {
+    private fun parseGithubRelease(html: String): LatestRelease? {
         // releases/latest redirects to a tag page. Do not guess the tag from its title.
         val ogUrl = Regex("""<meta\s+property=["']og:url["']\s+content=["']([^"']*)["']""")
             .find(html)?.groupValues?.get(1) ?: return null
@@ -166,77 +161,74 @@ class UpdateRepository(private val remoteSource: IRemoteSource) : IUpdateReposit
             versionTag = tag,
             title = title,
             body = body,
-            apkUrl = downloadUrl(source, tag)
+            apkUrl = downloadUrl(UpdateSource.GITHUB, tag)
         )
     }
 
-    private fun parseGiteeRelease(json: String): LatestRelease? {
-        val release = JSONObject(json)
-        val tag = release.optString("tag_name")
-        if (!TAG_PATTERN.matches(tag) || release.optBoolean("draft") || release.optBoolean("prerelease")) return null
-        val name = "Look4Sat-${tag.removePrefix("v")}.apk"
-        val assets = release.optJSONArray("assets") ?: return null
-        val apkAsset = (0 until assets.length())
-            .mapNotNull { assets.optJSONObject(it) }
-            .firstOrNull { it.optString("name") == name } ?: return null
-        val apkUrl = apkAsset.optString("browser_download_url")
-            .takeIf(::isTrustedGiteeDownloadUrl) ?: return null
-        return LatestRelease(tag, release.optString("name", tag), release.optString("body"), apkUrl)
-    }
-
-    private fun isTrustedGiteeDownloadUrl(url: String?): Boolean {
-        return try {
-            val uri = url?.let(::URI) ?: return false
-            uri.scheme == "https" && uri.host == "gitee.com" &&
-                uri.userInfo == null && (uri.port == -1 || uri.port == 443)
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private suspend fun getGiteeDownloadUrl(tag: String): String? {
-        return try {
-            val network = remoteSource.getNetworkStream(GITEE_RELEASE_API, CHECK_TIMEOUT_MS)
-            val stream = network.stream ?: return null
-            if (network.code !in 200..299) {
-                stream.close()
-                return null
+    private fun parseCnbRelease(html: String): LatestRelease? {
+        // api.cnb.cool requires a login even for this public repository.
+        // Read the public Releases page's structured server-rendered data instead.
+        val payload = CNB_PAGE_DATA.find(html)?.groupValues?.get(1) ?: return null
+        val releases = JSONObject(payload).optJSONObject("props")?.optJSONObject("pageProps")
+            ?.optJSONObject("initialState")?.optJSONObject("slug")?.optJSONObject("repo")
+            ?.optJSONObject("releases")?.optJSONObject("list")?.optJSONObject("data")
+            ?.optJSONArray("releases") ?: return null
+        for (index in 0 until releases.length()) {
+            val release = releases.optJSONObject(index) ?: continue
+            if (release.optBoolean("is_draft") || release.optBoolean("is_prerelease")) continue
+            val ref = release.optString("tag_ref")
+            if (!ref.startsWith("refs/tags/")) continue
+            val tag = ref.removePrefix("refs/tags/")
+            if (!TAG_PATTERN.matches(tag)) continue
+            val assets = release.optJSONArray("assets") ?: continue
+            val name = apkName(tag)
+            val expectedPath = "$CNB_RELEASE_PATH/download/$tag/$name"
+            val hasApk = (0 until assets.length()).any { i ->
+                val asset = assets.optJSONObject(i)
+                asset != null && asset.optString("name") == name && asset.optString("path") == expectedPath
             }
-            val json = stream.bufferedReader().use { it.readText() }
-            parseGiteeRelease(json)?.takeIf { it.versionTag == tag }?.apkUrl
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            println("UpdateRepository Gitee fallback lookup failed: $e")
-            null
+            if (hasApk) {
+                return LatestRelease(
+                    tag, release.optString("title", tag), release.optString("body"),
+                    downloadUrl(UpdateSource.CNB, tag)
+                )
+            }
         }
+        return null
     }
 
     private fun orderedSources(source: UpdateSource, preferred: UpdateSource? = null): List<UpdateSource> =
         if (source != UpdateSource.AUTO) listOf(source)
         else (listOfNotNull(preferred?.takeUnless { it == UpdateSource.AUTO }) + ALL_SOURCES).distinct()
 
-    private fun releasePageUrl(source: UpdateSource): String =
-        if (source == UpdateSource.GITEE) GITEE_RELEASE_API else prefix(source) + RELEASE_PAGE
-    private fun downloadUrl(source: UpdateSource, tag: String): String {
-        require(source != UpdateSource.GITEE) { "Gitee download URLs must come from Release API metadata." }
-        return prefix(source) + "https://github.com/atsunatsu/Look4Sat/releases/download/$tag/Look4Sat-${tag.removePrefix("v")}.apk"
+    private fun releasePageUrl(source: UpdateSource): String = when (source) {
+        UpdateSource.CNB -> CNB_RELEASE_PAGE
+        UpdateSource.GITHUB, UpdateSource.AUTO -> GITHUB_RELEASE_PAGE
     }
 
-    private fun prefix(source: UpdateSource): String = when (source) {
-        UpdateSource.AUTO, UpdateSource.GITHUB, UpdateSource.GITEE -> ""
-        UpdateSource.GHFAST -> "https://ghfast.top/"
-        UpdateSource.LLKK -> "https://gh.llkk.cc/"
-        UpdateSource.MOEYY -> "https://github.moeyy.xyz/"
+    private fun apkName(tag: String) = "Look4Sat-${tag.removePrefix("v")}.apk"
+
+    private fun downloadUrl(source: UpdateSource, tag: String): String {
+        val base = when (source) {
+            UpdateSource.CNB -> CNB_RELEASE_PAGE
+            UpdateSource.GITHUB, UpdateSource.AUTO -> GITHUB_RELEASE_BASE
+        }
+        return "$base/download/$tag/${apkName(tag)}"
     }
 
     private companion object {
-        const val RELEASE_PAGE = "https://github.com/atsunatsu/Look4Sat/releases/latest"
-        const val GITEE_RELEASE_API = "https://gitee.com/api/v5/repos/atsunatsu/Look4Sat/releases/latest"
+        const val GITHUB_RELEASE_BASE = "https://github.com/atsunatsu/Look4Sat/releases"
+        const val GITHUB_RELEASE_PAGE = "$GITHUB_RELEASE_BASE/latest"
+        const val CNB_RELEASE_PATH = "/atsunatsu/Look4Sat/-/releases"
+        const val CNB_RELEASE_PAGE = "https://cnb.cool$CNB_RELEASE_PATH"
         const val CHECK_TIMEOUT_MS = 9_000L
         const val DOWNLOAD_TIMEOUT_MS = 180_000L
         const val MAX_APK_BYTES = 200L * 1024 * 1024
-        val ALL_SOURCES = listOf(UpdateSource.GITHUB, UpdateSource.GITEE, UpdateSource.GHFAST, UpdateSource.LLKK, UpdateSource.MOEYY)
+        val ALL_SOURCES = listOf(UpdateSource.GITHUB, UpdateSource.CNB)
+        val CNB_PAGE_DATA = Regex(
+            """<script\b[^>]*\s+id=["']__NEXT_DATA__["'][^>]*>(.*?)</script>""",
+            RegexOption.DOT_MATCHES_ALL
+        )
         val TAG_PATTERN = Regex("""^v[0-9][0-9A-Za-z.-]*$""")
     }
 }

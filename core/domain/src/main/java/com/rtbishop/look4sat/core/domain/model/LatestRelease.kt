@@ -18,7 +18,7 @@
  */
 package com.rtbishop.look4sat.core.domain.model
 
-/** Latest release info fetched from the fork's GitHub or Gitee Releases API. */
+/** Latest release info fetched from the fork's GitHub Releases or CNB mirror. */
 data class LatestRelease(
     val versionTag: String, // e.g. "v4.4.6-ba7opf.6"
     val title: String,      // release name, may be empty
@@ -28,7 +28,7 @@ data class LatestRelease(
 
 /** Which update endpoint to use. AUTO retries other endpoints when one fails. */
 enum class UpdateSource {
-    AUTO, GITHUB, GITEE, GHFAST, LLKK, MOEYY;
+    AUTO, GITHUB, CNB;
 
     companion object {
         fun fromStored(value: String?): UpdateSource =
