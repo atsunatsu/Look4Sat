@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rc_config_error_title">電台配置錯誤</string>
+    <string name="rc_config_error_hint">可以返回修改，或忽略並儲存。無效數值會使用安全預設值或限制值；儲存不會連線電台。</string>
+    <string name="rc_config_ignore_save">忽略並儲存</string>
+    <string name="rc_config_modify">修改</string>
+    <string name="rc_config_device_required">請至少選擇一個電台裝置。</string>
+    <string name="rc_config_bluetooth_address">藍芽裝置地址格式錯誤。</string>
+    <string name="rc_config_duplicate_device">TX 與 RX 選擇了同一裝置，請選擇單機模式或不同裝置。</string>
+    <string name="rc_config_doppler_step">都卜勒步進須為 10–10000 Hz，且為 10 的倍數。</string>
+    <string name="rc_config_correction_step">修正步進須為 10–1000 Hz，且為 10 的倍數。</string>
+    <string name="rc_config_timing">穩定等待須為 0–10000 毫秒，線性死區 1–10000 Hz，FM 死區 10–100000 Hz，共享匯流排間隔 0–2000 毫秒。</string>
+    <string name="rc_manual_half_duplex">請在電台上預設收發模式；軟體不自動開啟異頻或衛星模式。</string>
+</resources>

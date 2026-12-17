@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_title">錄音</string>
+    <string name="recording_start">開始錄音</string>
+    <string name="recording_stop">停止錄音</string>
+    <string name="recording_active">正在錄音…</string>
+    <string name="recording_source">接收音訊來源</string>
+    <string name="recording_microphone">手機麥克風</string>
+    <string name="recording_microphone_required">請允許麥克風許可權以錄製此輸入</string>
+    <string name="recording_no_source">沒有可用的接收音訊來源</string>
+    <string name="recording_mono">單聲道</string>
+    <string name="recording_files">錄音檔案</string>
+    <string name="recording_play">播放</string>
+    <string name="recording_export">匯出</string>
+    <string name="recording_delete">刪除</string>
+    <string name="recording_delete_confirm">永久刪除這條錄音？</string>
+</resources>

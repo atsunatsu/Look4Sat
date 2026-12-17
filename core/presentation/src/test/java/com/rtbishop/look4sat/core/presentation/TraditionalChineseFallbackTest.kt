@@ -20,40 +20,30 @@ package com.rtbishop.look4sat.core.presentation
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 
-/**
- * Android 7+ resolves Chinese by script, so an unqualified values-zh is treated as
- * zh-Hans and a Traditional device (zh-TW / zh-HK / zh-MO, i.e. zh-Hant) never matches
- * it — it used to fall back to the English default. values-b+zh+Hant carries the
- * Simplified text for those devices, and the locale filter in the convention plugin
- * keeps that config in the APK.
- *
- * Both halves fail silently at runtime (English strings, or a Hant config dropped from
- * the resource table), so they are pinned here: keep the Hant copy verbatim and keep
- * the Traditional locales in the locale filter.
- */
+/** Keeps the independent Traditional Chinese resources complete and packaged for zh-Hant. */
 class TraditionalChineseFallbackTest {
 
-    private val simplified = stringEntries("src/main/res/values-zh/strings.xml")
-    private val traditional = stringEntries("src/main/res/values-b+zh+Hant/strings.xml")
+    private val simplified = stringEntries("src/main/res/values-zh")
+    private val traditional = stringEntries("src/main/res/values-b+zh+Hant")
     private val conventionPlugin = generateSequence(File("").absoluteFile) { it.parentFile }
         .map { File(it, "build-logic/convention/src/main/java/com/rtbishop/look4sat/convention/PluginSetupUtils.kt") }
         .first { it.isFile }
 
     @Test
-    fun `hant fallback is a verbatim copy of the simplified strings`() {
-        assertTrue("values-zh/strings.xml looks empty or unparsable", simplified.size > 400)
-        val missing = (simplified.keys - traditional.keys).sorted()
-        val extra = (traditional.keys - simplified.keys).sorted()
-        val changed = simplified.keys.intersect(traditional.keys)
-            .filter { simplified[it] != traditional[it] }
-            .sorted()
-        assertEquals("keys missing from values-b+zh+Hant", emptyList<String>(), missing)
-        assertEquals("keys only present in values-b+zh+Hant", emptyList<String>(), extra)
-        assertEquals("values-b+zh+Hant diverged from values-zh (copy the change over)", emptyList<String>(), changed)
+    fun `hant has the same resource keys and formatting arguments without copying the text`() {
+        assertTrue("values-zh looks empty or unparsable", simplified.size > 400)
+        assertEquals("keys missing from zh-Hant", emptyList<String>(), (simplified.keys - traditional.keys).sorted())
+        assertEquals("extra keys in zh-Hant", emptyList<String>(), (traditional.keys - simplified.keys).sorted())
+        val tokenPattern = Regex("""%(?:\d+\$)?[-#+ 0,(<]*\d*(?:\.\d+)?[A-Za-z%]|\{[A-Za-z0-9_]+\}""")
+        fun tokens(value: String) = tokenPattern.findAll(value).map { it.value }.sorted().toList()
+        val differences = simplified.keys.filter { tokens(simplified.getValue(it)) != tokens(traditional.getValue(it)) }.sorted()
+        assertEquals("format placeholders differ across Chinese locales", emptyList<String>(), differences)
+        assertFalse("zh-Hant should not be a copy of zh-Hans", simplified == traditional)
     }
 
     @Test
@@ -76,16 +66,18 @@ class TraditionalChineseFallbackTest {
     }
 
     private fun stringEntries(path: String): Map<String, String> {
-        val file = File(path)
-        assertTrue("resource file not found: ${file.absolutePath}", file.isFile)
-        val document = DocumentBuilderFactory.newInstance()
-            .apply { isNamespaceAware = false }
-            .newDocumentBuilder()
-            .parse(file)
-        val nodes = document.getElementsByTagName("string")
-        return (0 until nodes.length).associate {
-            val element = nodes.item(it) as Element
-            element.getAttribute("name") to element.textContent.trim()
+        val dir = File(path)
+        assertTrue("resource directory not found: ${dir.absolutePath}", dir.isDirectory)
+        val documentBuilder = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        return buildMap {
+            dir.listFiles { file -> file.isFile && file.extension == "xml" }.orEmpty().forEach { file ->
+                val nodes = documentBuilder.parse(file).getElementsByTagName("string")
+                for (i in 0 until nodes.length) {
+                    val element = nodes.item(i) as Element
+                    val key = element.getAttribute("name")
+                    check(put(key, element.textContent.trim()) == null) { "Duplicate resource $key in ${dir.name}" }
+                }
+            }
         }
     }
 }

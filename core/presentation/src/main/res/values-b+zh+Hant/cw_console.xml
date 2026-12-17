@@ -19,8 +19,8 @@
     <string name="cw_console_disconnected">電台已中斷連線</string>
     <string name="cw_console_azimuth">方位 %1$.1f°</string>
     <string name="cw_console_elevation">仰角 %1$.1f°</string>
-    <string name="radar_cw_waiting">正在等待 CW 音频…</string>
-    <string name="radar_tab_transceivers">收发器</string>
-    <string name="radar_tab_calculator">计算器</string>
-    <string name="radar_tab_logs">日志</string>
+    <string name="radar_cw_waiting">正在等待 CW 音訊…</string>
+    <string name="radar_tab_transceivers">收發機</string>
+    <string name="radar_tab_calculator">計算器</string>
+    <string name="radar_tab_logs">日誌</string>
 </resources>

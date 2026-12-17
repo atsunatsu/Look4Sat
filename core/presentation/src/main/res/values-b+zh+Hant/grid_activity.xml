@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_grid_activity_toggle">網格活躍度</string>
+    <string name="map_grid_activity_title">網格活躍度</string>
+    <string name="map_grid_activity_award">統計類別</string>
+    <string name="map_grid_activity_award_satellite">綜合衛星</string>
+    <string name="map_grid_activity_award_leo">LEO（低軌）</string>
+    <string name="map_grid_activity_award_meo">MEO（中軌）</string>
+    <string name="map_grid_activity_award_geo">GEO（地球靜止軌道）</string>
+    <string name="map_grid_activity_award_ngs">非地球靜止軌道（NGS）</string>
+    <string name="map_grid_activity_filter_title">活躍度篩選</string>
+    <string name="map_grid_activity_min">最低：%1$d%%</string>
+    <string name="map_grid_activity_max">最高：%1$d%%</string>
+    <string name="map_grid_activity_loading">正在載入 GridMaster 資料…</string>
+    <string name="map_grid_activity_unavailable">暫無網格活躍度資料，請聯網後重試。</string>
+    <string name="map_grid_activity_last_updated">上次下載：%1$s</string>
+    <string name="map_grid_activity_show_worked">顯示已通聯網格</string>
+    <string name="map_grid_activity_show_marked">顯示已標記網格</string>
+    <string name="map_grid_activity_show_recent_calls">顯示最近活躍呼號</string>
+    <string name="map_grid_activity_recent_time_toggle">網格活躍時間熱力圖</string>
+    <string name="map_grid_recent_time_0_7">0–7 天</string>
+    <string name="map_grid_recent_time_8_30">8–30 天</string>
+    <string name="map_grid_recent_time_31_90">31–90 天</string>
+    <string name="map_grid_recent_time_91_180">91–180 天</string>
+    <string name="map_grid_recent_time_181_365">181–365 天</string>
+    <string name="map_grid_recent_time_1_3_years">1–3 年</string>
+    <string name="map_grid_recent_time_3_10_years">3–10 年</string>
+    <string name="map_grid_recent_time_over_10_years">超過 10 年</string>
+    <string name="map_grid_activity_refresh">檢查更新</string>
+    <string name="map_grid_activity_percent">活躍度：%1$d%%</string>
+    <string name="map_grid_activity_recent_operators">最近活躍電台</string>
+    <string name="map_grid_activity_no_recent_operators">暫無最近活躍記錄</string>
+    <string name="map_grid_activity_source_prefix">資料來源：</string>
+    <string name="map_grid_activity_source_link">GridMaster.fr</string>
+</resources>
