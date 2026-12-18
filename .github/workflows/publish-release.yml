@@ -437,18 +437,6 @@ jobs:
             echo "Published release $TAG"
           fi
 
-  mirror-gitee:
-    name: Mirror official release to Gitee
-    needs: [build, sign-and-publish]
-    if: ${{ github.event_name == 'push' || inputs.mode == 'release' }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/mirror-gitee-release.yml
-    with:
-      tag: ${{ needs.build.outputs.tag }}
-    secrets:
-      GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-
   # Releases made with github.token do not dispatch a second release workflow.
   mirror-cnb:
     needs: [build, sign-and-publish]
