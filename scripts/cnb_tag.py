@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 
 from cnb_release import Blocked, SOURCE, TAG, require, source
@@ -63,7 +64,16 @@ def sync(tag, commit):
         # No credential in URL/config/arguments; no branch, no --tags, no force.
         pushed = git(tmp, "-c", "credential.username=cnb", "push",
                      CNB_GIT, f"{ref}:{ref}", auth=helper)
-        require(target(tmp, ref) == commit,
+        observed = target(tmp, ref)
+        # After a successfully acknowledged push, allow a short public-read lag.
+        # Never retry a write. A different commit or read error stops immediately.
+        if pushed.returncode == 0:
+            for delay in (1, 3, 6):
+                if observed is not None:
+                    break
+                time.sleep(delay)
+                observed = target(tmp, ref)
+        require(observed == commit,
                 "CNB did not expose the verified tag; check repo-code:rw and tag protection before retrying")
         if pushed.returncode:
             print("Push was not acknowledged; anonymous verification confirms the requested commit.")
