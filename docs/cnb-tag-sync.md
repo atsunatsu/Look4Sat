@@ -6,9 +6,9 @@ can be dispatched from **main** to backfill an already published release. For 24
 
 In GitHub repository Actions secrets, keep `CNB_RELEASE_TOKEN` restricted to release
 operations. For automatic creation of missing tags, add a separate `CNB_GIT_WRITE_TOKEN`
-with `repo-code:rw` restricted to the CNB mirror, authorized to create official release
-tags. Do not disable tag protection. Configure/rotate the token in settings, never in
-a workflow file or run input. See [CNB deployment tokens](https://docs.cnb.cool/zh/guide/deploy-key.html).
+from CNB personal settings → 访问令牌, with `repo-code:rw` and the narrowest available
+repository scope for this mirror. The account must be authorized to create release tags. Do not disable tag protection. Configure/rotate the token in settings, never in
+a workflow file or run input. CNB 部署令牌 are read-only and cannot push tags.
 
 Only the exact official release tag whose commit matches the verified GitHub APK build
 metadata can be created. Existing matching tags need no Git credential. Conflicting
