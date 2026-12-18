@@ -65,6 +65,14 @@ class TagTests(unittest.TestCase):
             c.sync(self.tag, self.sha)
         self.assertEqual(self.git("-C", self.dst, "for-each-ref"), "")
 
+    def test_public_visibility_lag_rechecks_only_reads(self):
+        self.git("-C", self.src, "tag", self.tag)
+        with patch.object(c, "target", side_effect=[None, None, self.sha]) as reads, patch.object(c.time, "sleep") as wait:
+            c.sync(self.tag, self.sha)
+        self.assertEqual(reads.call_count, 3)
+        wait.assert_called_once_with(1)
+        self.assertEqual(self.git("-C", self.dst, "show-ref"), self.sha + " " + self.ref)
+
     def test_workflow_command(self):
         self.git("-C", self.src, "tag", self.tag)
         with patch("sys.argv", ["scripts/cnb_tag.py", "--tag", self.tag]), patch.object(
