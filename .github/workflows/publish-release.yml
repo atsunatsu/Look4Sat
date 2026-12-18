@@ -460,3 +460,4 @@ jobs:
       tag: ${{ needs.build.outputs.tag }}
     secrets:
       CNB_RELEASE_TOKEN: ${{ secrets.CNB_RELEASE_TOKEN }}
+      CNB_GIT_WRITE_TOKEN: ${{ secrets.CNB_GIT_WRITE_TOKEN }}

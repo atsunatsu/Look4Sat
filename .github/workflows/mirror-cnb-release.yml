@@ -7,13 +7,15 @@ on:
         description: Published official GitHub tag
         required: true
         type: string
-        default: v4.4.8-ba7opf.23.10
+        default: v4.4.8-ba7opf.24.0
   workflow_call:
     inputs:
       tag:
         required: true
         type: string
     secrets:
+      CNB_GIT_WRITE_TOKEN:
+        required: false
       CNB_RELEASE_TOKEN:
         required: true
   release:
@@ -54,6 +56,12 @@ jobs:
           set -euo pipefail
           git clone --depth=1 --single-branch --branch main https://github.com/atsunatsu/Look4Sat.git source
           git -C source rev-parse HEAD
+      - name: Sync the verified official GitHub tag to CNB
+        working-directory: source
+        env:
+          CNB_GIT_WRITE_TOKEN: ${{ secrets.CNB_GIT_WRITE_TOKEN }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: python3 scripts/cnb_tag.py --tag "$TAG"
       - name: Verify GitHub bytes, fill missing assets and check anonymous downloads
         working-directory: source
         env:
