@@ -21,6 +21,7 @@ import java.util.TimeZone
  * the OPPOSITE station, the MY_* fields (MY_GRIDSQUARE, MY_VUCC_GRIDS) to the operator.
  */
 object AdifCodec {
+    private const val utcDayMillis = 86_400_000L
     private val utc = TimeZone.getTimeZone("UTC")
     private val gridPattern = Regex("[A-R]{2}[0-9]{2}([A-X]{2}([0-9]{2})?)?")
 
@@ -50,12 +51,12 @@ object AdifCodec {
             if (theirExportGrids.size > 1) {
                 appendOptional("VUCC_GRIDS", theirExportGrids.joinToString(","))
             }
-            appendOptional("MY_GRIDSQUARE", record.myGrid)
-            // The grid set this qso went out under (own operated grids, stamped at
-            // upload). ADIF's MY_VUCC_GRIDS is its home — not VUCC_GRIDS, which belongs
-            // to the opposite station and drives Wavelog's grid/distance/QRB display.
-            appendOptional("MY_VUCC_GRIDS",
-                record.myFullGrids.ifEmpty { record.vuccGrids }.joinToString(","))
+            val myExportGrids = record.myFullGrids.ifEmpty { record.vuccGrids }
+            appendOptional("MY_GRIDSQUARE", record.myGrid.ifBlank { myExportGrids.singleOrNull().orEmpty() })
+            // A single own square belongs only in MY_GRIDSQUARE, not the boundary list.
+            if (myExportGrids.distinctBy { it.trim().take(4).uppercase(Locale.US) }.size > 1) {
+                appendOptional("MY_VUCC_GRIDS", myExportGrids.joinToString(","))
+            }
             // Wavelog expects RST values in uploaded ADIF. Keep operator-entered reports,
             // and supply conventional defaults only for otherwise empty analog-mode reports.
             val defaultReport = when (record.mode.trim().uppercase(Locale.US)) {
@@ -98,8 +99,17 @@ object AdifCodec {
         val time = values["TIME_ON"].orEmpty()
         if (call.isBlank() || date.length != 8 || time.length !in setOf(4, 6)) return@mapNotNull null
         val start = parse(date, time) ?: return@mapNotNull null
-        val end = values["QSO_DATE_OFF"]?.let { endDate ->
-            values["TIME_OFF"]?.let { endTime -> parse(endDate, endTime) }
+        val end = values["TIME_OFF"]?.let { endTime ->
+            val endDate = values["QSO_DATE_OFF"]?.takeIf { it.isNotBlank() }
+            if (endDate != null) {
+                parse(endDate, endTime)
+            } else {
+                // Without a date, ADIF defines a duration under 24 h: an earlier
+                // end time belongs to the following UTC day.
+                parse(date, endTime)?.let { sameDayEnd ->
+                    if (sameDayEnd < start) sameDayEnd + utcDayMillis else sameDayEnd
+                }
+            }
         }
         val theirVuccGrids = decodeGridSet(values["GRIDSQUARE"], values["VUCC_GRIDS"])
         // Boundary QSOs may carry only VUCC_GRIDS; keep a primary for legacy consumers.
