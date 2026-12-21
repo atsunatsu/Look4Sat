@@ -61,6 +61,79 @@ class DxccAssetTest {
     private fun List<JSONObject>.byCode(code: Int): JSONObject =
         first { it.getInt("code") == code }
 
+    private fun JSONObject.toOutlineRegion(): AwardRegion {
+        val shapes = getJSONArray("rings")
+        return AwardRegion(
+            code = getInt("code").toString(),
+            name = getString("name"),
+            labelLon = getDouble("label_lon"),
+            labelLat = getDouble("label_lat"),
+            rings = (0 until shapes.length()).map { i ->
+                val ring = shapes.getJSONArray(i)
+                (0 until ring.length()).map { j ->
+                    val point = ring.getJSONArray(j)
+                    doubleArrayOf(point.getDouble(0), point.getDouble(1))
+                }
+            }
+        )
+    }
+
+    @Test
+    fun `DXCC strokes hide paired antimeridian cuts and keep Fiji closing coast`() {
+        val outlines = DxccOutlineGeometry.build(loadRegions().map { it.toOutlineRegion() })
+        val fiji = outlines.getValue("176")
+        val asiaticRussia = outlines.getValue("15")
+        fun seam(edge: DxccOutlineGeometry.Edge) =
+            kotlin.math.abs(edge.from.lon) == 180.0 && kotlin.math.abs(edge.to.lon) == 180.0
+        assertFalse(fiji.any(::seam))
+        assertFalse(asiaticRussia.any(::seam))
+        assertTrue(fiji.any {
+            it.from == DxccOutlineGeometry.Point(-180.0, -16.0671) &&
+                it.to == DxccOutlineGeometry.Point(-179.7933, -16.0209)
+        })
+        for (edges in outlines.values) {
+            assertTrue(edges.all { kotlin.math.abs(it.from.lon - it.to.lon) <= 180.0 })
+        }
+
+        val unpaired = AwardRegion(
+            code = "test",
+            name = "Unpaired",
+            labelLon = 179.0,
+            labelLat = 0.0,
+            rings = listOf(listOf(
+                doubleArrayOf(180.0, -1.0), doubleArrayOf(180.0, 1.0), doubleArrayOf(179.0, 0.0)
+            ))
+        )
+        assertTrue(DxccOutlineGeometry.build(listOf(unpaired)).getValue("test").any(::seam))
+    }
+
+    @Test
+    fun `DXCC mainland stroke stays out of Hong Kong without erasing shared borders`() {
+        val regions = loadRegions()
+        val hongKong = regions.byCode(321)
+        val china = regions.byCode(318)
+        val mongolia = regions.byCode(363)
+        val input = listOf(china, hongKong, mongolia).map { it.toOutlineRegion() }
+        val before = DxccOutlineGeometry.build(input.filterNot { it.code == "321" })
+        val after = DxccOutlineGeometry.build(input)
+        fun cutsHongKong(edges: List<DxccOutlineGeometry.Edge>) = edges.any { edge ->
+            (1..99).any { sample ->
+                val p = edge.at(sample / 100.0)
+                regionContains(hongKong, p.lon, p.lat)
+            }
+        }
+        assertTrue(cutsHongKong(before.getValue("318")))
+        assertFalse(cutsHongKong(after.getValue("318")))
+        assertEquals(
+            DxccOutlineGeometry.build(input.filter { it.code == "321" }).getValue("321"),
+            after.getValue("321")
+        )
+        val a = DxccOutlineGeometry.Point(87.7513, 49.2972)
+        val b = DxccOutlineGeometry.Point(88.0138, 48.5995)
+        assertTrue(DxccOutlineGeometry.Edge(a, b) in after.getValue("318"))
+        assertTrue(DxccOutlineGeometry.Edge(b, a) in after.getValue("363"))
+    }
+
     /** Even-odd ray casting across all rings of a region (rings are disjoint parts). */
     private fun regionContains(region: JSONObject, lon: Double, lat: Double): Boolean =
         ringsContain(region.getJSONArray("rings"), lon, lat)

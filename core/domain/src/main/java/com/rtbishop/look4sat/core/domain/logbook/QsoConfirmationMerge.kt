@@ -44,6 +44,7 @@ fun satelliteIdentity(name: String): String {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) return ""
     val prefix = satMatchKey(trimmed)
+    if (LoTWSatelliteAliases.isMtcube2(trimmed)) return "MTCUBE 2"
     return LoTWSatelliteAliases.lookup(trimmed)
         ?: LoTWSatelliteAliases.lookup(prefix)
         ?: prefix
@@ -60,10 +61,18 @@ fun satelliteIdentity(name: String): String {
  * left exactly as they are: satellites ARRL does not list have no official name to store, and the
  * recycled "OBJECT xx" placeholders must never be mapped onto a real satellite.
  */
-fun officialSatelliteName(name: String, officialNames: Collection<String> = emptyList()): String {
+fun officialSatelliteName(
+    name: String,
+    officialNames: Collection<String> = emptyList(),
+    noradCatnum: Int? = null
+): String {
+    // GreenCube and MTCube 2 launched together and older catalogues swapped their names.
+    if (noradCatnum == 53106) return "IO-117"
+    if (noradCatnum == 53109) return "MTCube 2"
     val trimmed = name.trim()
     if (trimmed.isEmpty()) return ""
     LoTWSatelliteAliases.resolve(trimmed, officialNames)?.let { return it }
+    if (LoTWSatelliteAliases.isMtcube2(trimmed)) return "MTCube 2"
     val prefix = satMatchKey(trimmed)
     return LoTWSatelliteAliases.lookup(trimmed) ?: LoTWSatelliteAliases.lookup(prefix) ?: trimmed
 }

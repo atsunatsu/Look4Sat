@@ -58,6 +58,13 @@ class TransponderMapperTest {
     }
 
     @Test
+    fun rs44SatnogsInvertedPassbandMapsBothWays() {
+        val radio = makeRadio(145_935_000, 145_995_000, 435_610_000, 435_670_000)
+        assertEquals(435_655_000L, TransponderMapper.mapUplinkToDownlink(145_950_000L, radio))
+        assertEquals(145_950_000L, TransponderMapper.mapDownlinkToUplink(435_655_000L, radio))
+    }
+
+    @Test
     fun nonInvertedTransponder_mapsFrequencyCorrectly() {
         val radio = makeRadio(isInverted = false)
         // TX at uplinkLow → RX should be downlinkLow

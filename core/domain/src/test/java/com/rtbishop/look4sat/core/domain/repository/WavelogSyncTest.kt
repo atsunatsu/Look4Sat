@@ -23,6 +23,7 @@ import com.rtbishop.look4sat.core.domain.logbook.QsoStatus
 import com.rtbishop.look4sat.core.domain.model.DataSourcesSettings
 import com.rtbishop.look4sat.core.domain.model.DatabaseState
 import com.rtbishop.look4sat.core.domain.model.GridQso
+import com.rtbishop.look4sat.core.domain.model.GRIDLESS_QSO_BUCKET
 import com.rtbishop.look4sat.core.domain.model.LoTWSettings
 import com.rtbishop.look4sat.core.domain.model.MarkedStation
 import com.rtbishop.look4sat.core.domain.model.OtherSettings
@@ -132,16 +133,17 @@ class WavelogSyncTest {
     }
 
     @Test
-    fun gridDataIgnoresNonSatelliteRecordsAndBlankGrids() {
+    fun gridDataIgnoresNonSatelliteRecordsAndKeepsGridlessSatelliteConfirmation() {
         val data = buildWavelogGridData(
             listOf(
                 record(start = 1L, theirGrid = "", sat = ""),
-                record(start = 2L, theirGrid = "XX99", sat = "SO-50")
+                record(start = 2L, theirGrid = "XX99", sat = "SO-50", myGrid = "OL62").copy(dxcc = 339, cqZone = 25)
             )
         )
         assertTrue(data.grids.isEmpty())
-        assertTrue(data.roamedGrids.isEmpty())
-        assertTrue(data.gridQsos.isEmpty())
+        assertEquals(setOf("OL62"), data.roamedGrids)
+        assertEquals(setOf(GRIDLESS_QSO_BUCKET), data.gridQsos.keys)
+        assertEquals(339, data.gridQsos.getValue(GRIDLESS_QSO_BUCKET).single().dxcc)
     }
 
     @Test
@@ -205,16 +207,16 @@ class WavelogSyncTest {
     }
 
     @Test
-    fun gridDataAcceptsPaperAndEqslConfirmations() {
+    fun gridDataPreservesEqslHistoryWithoutCountingItTowardVucc() {
         val data = buildWavelogGridData(
             listOf(
                 record(start = 1_000L, theirGrid = "EN52", confirmed = false, paper = true),
                 record(start = 2_000L, theirGrid = "EN53", confirmed = false, eqsl = true)
             )
         )
-        assertEquals(setOf("EN52", "EN53"), data.grids)
-        assertEquals(1, data.gridQsos.getValue("EN52").size)
-        assertEquals(1, data.gridQsos.getValue("EN53").size)
+        assertEquals(setOf("EN52"), data.grids)
+        assertTrue(data.gridQsos.getValue("EN52").single().arrlEligible)
+        assertFalse(data.gridQsos.getValue("EN53").single().arrlEligible)
     }
 
     // endregion

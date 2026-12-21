@@ -29,6 +29,8 @@ import org.osmdroid.views.Projection
 import org.osmdroid.views.overlay.Overlay
 import java.io.InputStream
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -55,8 +57,8 @@ data class AwardRegion(
     /** Optional fill geometry with separate child entities knocked out as
      *  even-odd holes (e.g. Lesotho inside South Africa, Hong Kong inside
      *  China). Used only for the worked green fill so a worked parent never
-     *  greens a different DXCC entity's territory; [rings] stay the stroke /
-     *  hit-test source. Empty means "fill = rings". */
+     *  greens a different DXCC entity's territory; [rings] stay the outline
+     *  and hit-test source. Empty means "fill = rings". */
     val fillRings: List<List<DoubleArray>> = emptyList(),
     val forceLabel: Boolean = false
 )
@@ -185,9 +187,20 @@ class AwardBoundaryOverlay : Overlay() {
         labelPaint.setShadowLayer(3f, 2f, 2f, if (isLightUi) Color.WHITE else Color.BLACK)
     }
 
+    private var dxccOutlines: Map<String, List<DxccOutlineGeometry.Edge>> = emptyMap()
+
+    fun setAwardRegions(context: Context, asset: AwardBoundaryData.AwardAsset) {
+        val loaded = AwardBoundaryData.load(context, asset)
+        if (regions === loaded) return
+        regions = loaded
+        dxccOutlines = if (asset == AwardBoundaryData.AwardAsset.DXCC) {
+            DxccOutlineGeometry.build(loaded)
+        } else emptyMap()
+    }
+
     /** Boundary regions to render; assigning recomputes culling bounds. */
     var regions: List<AwardRegion> = emptyList()
-        set(value) {
+        private set(value) {
             field = value
             regionBounds.clear()
             for (r in value) {
@@ -285,7 +298,10 @@ class AwardBoundaryOverlay : Overlay() {
                 Path().apply { fillType = Path.FillType.EVEN_ODD }
             } else null
             var pathHasPoints = false
-            for (ring in region.rings) {
+            val dxccOutline = dxccOutlines[region.code]
+            if (dxccOutline != null) {
+                traceDxccOutline(path, dxccOutline, projection, centerLon, halfSpanDeg, worldWidthPx)
+            } else for (ring in region.rings) {
                 // Split each ring into consecutive segments at the antimeridian
                 // (±180°) and draw each as its own sub-path. Naively normalizing
                 // every vertex to [-180,180) folds vertices that sit on the
@@ -318,7 +334,9 @@ class AwardBoundaryOverlay : Overlay() {
                     }
                 }
             }
-            if (!pathHasPoints && !tiny) continue
+            // A DXCC viewport can sit wholly inside a worked entity while all
+            // of its outline segments are off-screen. It still needs its fill.
+            if (!pathHasPoints && !tiny && dxccOutline == null) continue
 
             fillPath?.let {
                 canvas.drawPath(it, if (worked) workedPaint else pendingPaint)
@@ -366,6 +384,37 @@ class AwardBoundaryOverlay : Overlay() {
             if (abs(regionH) < MIN_LABEL_REGION_PX && !region.forceLabel && !tiny) continue
             val label = if (useEnglishLabels) region.nameEn ?: region.name else region.name
             canvas.drawText(label, lx, ly - textHalfHeight, labelPaint)
+        }
+    }
+
+    private fun traceDxccOutline(
+        path: Path,
+        edges: List<DxccOutlineGeometry.Edge>,
+        projection: Projection,
+        centerLon: Double,
+        halfSpanDeg: Double,
+        worldWidthPx: Double
+    ) {
+        val centerX = projectionToX(projection, centerLon, centerLon, worldWidthPx) ?: return
+        val pxPerDegree = worldWidthPx / 360.0
+        // Include neighboring wrapped copies whenever an edge intersects this viewport.
+        val halfSpan = halfSpanDeg + LINE_WIDTH_SELECTED / pxPerDegree
+        var lastX = Float.NaN
+        var lastY = Float.NaN
+        for ((a, b) in edges) {
+            val firstCopy = ceil((centerLon - halfSpan - max(a.lon, b.lon)) / 360.0).toInt()
+            val lastCopy = floor((centerLon + halfSpan - min(a.lon, b.lon)) / 360.0).toInt()
+            if (firstCopy > lastCopy) continue
+            val y1 = projectionToY(projection, a.lat) ?: continue
+            val y2 = projectionToY(projection, b.lat) ?: continue
+            for (copy in firstCopy..lastCopy) {
+                val x1 = (centerX + (a.lon + copy * 360.0 - centerLon) * pxPerDegree).toFloat()
+                val x2 = (centerX + (b.lon + copy * 360.0 - centerLon) * pxPerDegree).toFloat()
+                if (x1 != lastX || y1 != lastY) path.moveTo(x1, y1)
+                path.lineTo(x2, y2)
+                lastX = x2
+                lastY = y2
+            }
         }
     }
 

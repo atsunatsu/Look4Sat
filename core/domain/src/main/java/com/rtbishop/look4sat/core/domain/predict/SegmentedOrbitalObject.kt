@@ -51,6 +51,9 @@ class SegmentedOrbitalObject(
         return if (time - segment.startMillis < SEGMENT_WINDOW_MILLIS) segment.orbit else fallback
     }
 
+    /** Elements used for a position at [time], including ordinary GP fallback. */
+    fun orbitalDataAt(time: Long): OrbitalData = orbitFor(time).data
+
     @Synchronized
     override fun getPosition(pos: GeoPos, time: Long): OrbitalPos =
         orbitFor(time).getPosition(pos, time)

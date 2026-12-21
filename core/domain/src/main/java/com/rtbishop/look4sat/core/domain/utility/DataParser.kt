@@ -69,13 +69,7 @@ class DataParser(private val dispatcher: CoroutineDispatcher) {
             (row[key] as? JsonPrimitive)?.content ?: error("Missing OMM field: $key")
         fun number(key: String): Double = field(key).toDouble().also { require(it.isFinite()) }
         val timestamp = field("EPOCH")
-        // OMM timestamps without an explicit offset are UTC; accept Z and ISO offsets too.
-        val utc = runCatching {
-            OffsetDateTime.parse(timestamp).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()
-        }.getOrElse { LocalDateTime.parse(timestamp) }
-        require(utc.year in 1957..2056) // YYDDD epoch convention of the existing propagator.
-        val epoch = (utc.year % 100) * 1000 + utc.dayOfYear +
-            utc.toLocalTime().toNanoOfDay() / 86_400_000_000_000.0
+        val epoch = parseEpoch(timestamp)
         val catnum = field("NORAD_CAT_ID").toInt().also { require(it > 0) }
         OrbitalData(
             name = field("OBJECT_NAME").trim().removePrefix("0 ").also {
@@ -112,17 +106,7 @@ class DataParser(private val dispatcher: CoroutineDispatcher) {
     private fun parseCSV(values: List<String>): OrbitalData? = runCatching {
         val name = values[0]
         val timestamp = values[2]
-        val year = timestamp.substring(0, 4)
-        val month = timestamp.substring(5, 7).toInt()
-        val dayOfMonth = timestamp.substring(8, 10).toInt()
-        val dayInt = getDayOfYear(year.toInt(), month, dayOfMonth)
-        val day = dayInt.toString().padStart(3, '0')
-        val hour = timestamp.substring(11, 13).toInt() * 3600000
-        val min = timestamp.substring(14, 16).toInt() * 60000
-        val sec = timestamp.substring(17, 19).toInt() * 1000
-        val ms = timestamp.substring(20, 26).toInt() / 1000.0
-        val frac = ((hour + min + sec + ms) / 86400000.0).toString().substring(1)
-        val epoch = "${year.substring(2)}$day$frac".toDouble()
+        val epoch = parseEpoch(timestamp)
         OrbitalData(
             name = name,
             epoch = epoch,
@@ -137,6 +121,16 @@ class DataParser(private val dispatcher: CoroutineDispatcher) {
             ndot = values[15].toDouble()
         )
     }.onFailure { println("CSV parsing exception: $it") }.getOrNull()
+
+    /** CelesTrak CSV and OMM JSON use UTC when no offset is supplied. */
+    private fun parseEpoch(timestamp: String): Double {
+        val utc = runCatching {
+            OffsetDateTime.parse(timestamp).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime()
+        }.getOrElse { LocalDateTime.parse(timestamp) }
+        require(utc.year in 1957..2056) // YYDDD epoch convention of the existing propagator.
+        return (utc.year % 100) * 1000 + utc.dayOfYear +
+            utc.toLocalTime().toNanoOfDay() / 86_400_000_000_000.0
+    }
 
     private fun parseTLE(tle: List<String>): OrbitalData? = runCatching {
         val line1 = tle[1]
@@ -155,7 +149,7 @@ class DataParser(private val dispatcher: CoroutineDispatcher) {
             argper = line2.substring(34, 42).toDouble(),
             meanan = line2.substring(43, 51).toDouble(),
             catnum = catnum,
-            bstar = 1e-5 * line1.substring(53, 59).toDouble() / 10.0.pow(line1.substring(60, 61).toDouble()),
+            bstar = 1e-5 * line1.substring(53, 59).toDouble() * 10.0.pow(line1.substring(59, 61).trim().toInt()),
             ndot = line1.substring(33, 43).trim().toDouble()
         )
     }.onFailure { println("TLE parsing exception: $it") }.getOrNull()

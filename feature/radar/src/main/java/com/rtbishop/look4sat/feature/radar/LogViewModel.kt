@@ -292,7 +292,7 @@ class LogViewModel(
             submode = normalizedMode.takeIf { it == "FT4" }.orEmpty(),
             // Stored under the ARRL name (the tracker's "SAUDISAT 1C" is logged as "SO-50"):
             // one name for the logbook, the ADIF export and the signed record.
-            satelliteName = officialSatelliteName(satName, _uiState.value.satelliteCatalog),
+            satelliteName = officialSatelliteName(satName, _uiState.value.satelliteCatalog, recordingPass?.first),
             satelliteMode = normalizedMode,
             passAosUtcMillis = passAosUtcMillis,
             status = QsoStatus.COMPLETE,

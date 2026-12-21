@@ -31,7 +31,6 @@ import com.rtbishop.look4sat.core.domain.repository.IMainContainer
 import com.rtbishop.look4sat.core.presentation.RadarPassMapDestination
 import com.rtbishop.look4sat.core.domain.repository.ISatelliteRepo
 import com.rtbishop.look4sat.core.domain.repository.ISettingsRepo
-import com.rtbishop.look4sat.core.domain.utility.clipLat
 import com.rtbishop.look4sat.core.domain.utility.clipLon
 import com.rtbishop.look4sat.core.domain.utility.positionToQth
 import com.rtbishop.look4sat.core.domain.utility.toMapGeoPos
@@ -73,7 +72,7 @@ class MapViewModel(
             mapTimeMs = System.currentTimeMillis()
         )
     )
-    private var allPasses = satelliteRepo.passes.value
+    private val allPasses: List<OrbitalPass> get() = satelliteRepo.passes.value
     private var allSatellites = satelliteRepo.satellites.value
     private var dataUpdateJob: Job? = null
     /** At most one dedicated-pass prediction/ticker may own this MapViewModel. */
@@ -346,15 +345,13 @@ class MapViewModel(
     }
 
     private fun getStationPosition() {
-        val osmLat = clipLat(stationPos.latitude)
-        val osmLon = clipLon(stationPos.longitude)
-        _uiState.update { it.copy(stationPosition = GeoPos(osmLat, osmLon)) }
+        _uiState.update { it.copy(stationPosition = stationPos.copy(longitude = clipLon(stationPos.longitude))) }
     }
 
     private fun selectDefaultSatellite(catnum: Int) {
         if (allSatellites.isNotEmpty()) {
             if (catnum == -1) {
-                allPasses.find { pass -> pass.progress < 100 && !pass.isDeepSpace }
+                nextMapPass(allPasses.filterNot { it.isContinuous }, System.currentTimeMillis())
                     ?.let { pass -> selectSatellite(pass.orbitalObject) }
             } else {
                 allSatellites.find { it.data.catnum == catnum }?.let { selectSatellite(it) }
@@ -697,7 +694,7 @@ class MapViewModel(
         var orbitalPass = defaultPass
         var aosTime = 0L.toTimerString()
         var isTimeAos = true
-        allPasses.find { pass -> pass.catNum == sat.data.catnum && pass.progress < 1 }
+        nextMapPass(allPasses.filter { it.catNum == sat.data.catnum }, date.time)
             ?.let { satPass ->
                 orbitalPass = satPass
                 if (!satPass.isContinuous) {
@@ -720,7 +717,7 @@ class MapViewModel(
         val azimuth = satPos.azimuth.toDegrees()
         val elevation = satPos.elevation.toDegrees()
         val osmPos = satPos.toMapGeoPos()
-        val qthLoc = positionToQth(osmPos.latitude, osmPos.longitude) ?: "-- --"
+        val qthLoc = positionToQth(satPos.latitude.toDegrees(), satPos.longitude.toDegrees()) ?: "-- --"
         val velocity = satPos.getOrbitalVelocity()
         val phase = satPos.phase.toDegrees()
         val visibility = satPos.eclipsed
@@ -855,3 +852,9 @@ class MapViewModel(
         }
     }
 }
+
+/** Expired records in pass history cannot hide an ongoing or upcoming pass. */
+internal fun nextMapPass(passes: List<OrbitalPass>, timeMs: Long): OrbitalPass? =
+    passes.asSequence()
+        .filter { it.isContinuous || it.losTime > timeMs }
+        .minByOrNull { it.aosTime }

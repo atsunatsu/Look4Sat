@@ -41,6 +41,27 @@ class AwardCalculatorTest {
         qsos.groupBy { "OL62" } // all share one grid for award-math tests
 
     @Test
+    fun `explicit no DXCC never falls back and Jordan is not Japan`() {
+        val unknown = qso("JA1ABC", dxcc = 0, state = "13")
+        val jordan = qso("JY1ABC", state = "13")
+        assertEquals(null, AwardCalculator.awardKey(AwardType.DXCC, unknown))
+        assertEquals("342", AwardCalculator.awardKey(AwardType.DXCC, jordan))
+        assertEquals(null, AwardCalculator.awardKey(AwardType.WAJA, jordan))
+    }
+
+    @Test
+    fun `DC credits Maryland and eQSL alone does not credit ARRL awards`() {
+        val washington = qso("W3ABC", dxcc = 291, state = "DC")
+        val eqsl = washington.copy(arrlEligible = false, cqz = 5)
+        assertEquals("MD", AwardCalculator.awardKey(AwardType.WAS, washington))
+        assertEquals(null, AwardCalculator.awardKey(AwardType.WAS, eqsl))
+        assertEquals(null, AwardCalculator.awardKey(AwardType.DXCC, eqsl))
+        val progress = AwardCalculator.calculate(byGrid(eqsl)).associateBy { it.type }
+        assertEquals(0, progress.getValue(AwardType.VUCC).count)
+        assertEquals(25, progress.getValue(AwardType.WAZ).target)
+    }
+
+    @Test
     fun `vucc counts distinct grid keys`() {
         val qsos = mapOf(
             "OL62" to listOf(qso("BG7XYZ")),
@@ -324,7 +345,7 @@ class AwardCalculatorTest {
         assertEquals(34, progress.first { it.type == AwardType.WAPC }.target)
         assertEquals(47, progress.first { it.type == AwardType.WAJA }.target)
         assertEquals(38, progress.first { it.type == AwardType.WAIPA }.target)
-        assertEquals(40, progress.first { it.type == AwardType.WAZ }.target)
+        assertEquals(25, progress.first { it.type == AwardType.WAZ }.target)
         assertEquals(50, progress.first { it.type == AwardType.WAS }.target)
     }
 

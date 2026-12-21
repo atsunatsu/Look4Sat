@@ -20,6 +20,7 @@ package com.rtbishop.look4sat.core.domain.repository
 
 import com.rtbishop.look4sat.core.domain.logbook.QsoRecord
 import com.rtbishop.look4sat.core.domain.model.GridQso
+import com.rtbishop.look4sat.core.domain.model.GRIDLESS_QSO_BUCKET
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -79,7 +80,7 @@ fun shouldPromoteWavelogFullSync(
  * records pulled by a Wavelog sync — mirroring what the LoTW report parser produces, so
  * both sync sources feed the map's highlight and its 台址 selector the same data shape.
  *
- * Only CONFIRMED contacts turn a square green: the LoTW side derives its grids from ARRL's
+ * Only LoTW/paper CONFIRMED contacts turn a square green: the LoTW side derives its grids from ARRL's
  * confirmation report, so a Wavelog record that merely carries the opposite station's grid
  * (Wavelog fills those in from a callsign lookup) must not count before it is confirmed.
  * The roamed set is the operator's own operating location, not the opposite station's
@@ -98,7 +99,6 @@ fun buildWavelogGridData(records: List<QsoRecord>): WavelogGridData {
             .filter { it.length >= 4 && isValidGrid4(it.take(4)) }
         val theirGrids = theirLocators.map { it.take(4) }.distinct()
         val theirFineGrids = theirLocators.filter { it.length >= 6 }.distinct()
-        if (theirGrids.isEmpty()) return@forEach
         val myLocators = record.myFullGrids.ifEmpty {
             listOf(record.myGrid) + record.vuccGrids
         }.map { it.trim().uppercase(Locale.US) }
@@ -125,10 +125,11 @@ fun buildWavelogGridData(records: List<QsoRecord>): WavelogGridData {
             myIota = record.myIota.ifBlank { null },
             myCallsign = record.myCallsign.ifBlank { null },
             theirGrids = theirGrids,
-            theirFineGrids = theirFineGrids
+            theirFineGrids = theirFineGrids,
+            arrlEligible = record.lotwConfirmed || record.qslConfirmed
         )
-        theirGrids.forEach { grid ->
-            grids += grid
+        theirGrids.ifEmpty { listOf(GRIDLESS_QSO_BUCKET) }.forEach { grid ->
+            if (qso.arrlEligible && grid != GRIDLESS_QSO_BUCKET) grids += grid
             gridQsos.getOrPut(grid) { mutableListOf() }.add(qso)
         }
     }
@@ -138,8 +139,8 @@ fun buildWavelogGridData(records: List<QsoRecord>): WavelogGridData {
 /**
  * Applies a successful Wavelog sync to the stored map data and sync bookkeeping.
  *
- * An incremental pull MERGES into the stored sets (union: a late confirmation only ever
- * adds a square). A full pull REPLACES them — same contract as the LoTW full sync — so the
+ * An incremental pull merges incoming QSOs and recomputes award-eligible squares. A full
+ * pull replaces them — same contract as the LoTW full sync — so the
  * squares left behind by unconfirmed records that used to be counted disappear, and so do
  * rows the log no longer has. A full pull that lost a station is partial: it degrades to
  * the merge instead of wiping the squares that station contributed.
@@ -165,8 +166,10 @@ suspend fun applyWavelogSyncResult(
     val existingGrids = settingsRepo.getWorkedGrids()
     val existingQsos = settingsRepo.getWorkedGridQsos()
     val existingRoamed = settingsRepo.getRoamedGrids()
-    val mergedGrids = if (replace) data.grids else existingGrids + data.grids
     val mergedQsos = if (replace) data.gridQsos else mergeGridQsos(existingQsos, data.gridQsos)
+    val detailedGrids = mergedQsos.filterValues { qsos -> qsos.any { it.arrlEligible } }.keys
+    val mergedGrids = if (replace) data.grids else
+        ((existingGrids - existingQsos.keys) + detailedGrids) - GRIDLESS_QSO_BUCKET
     val mergedRoamed = if (replace) data.roamedGrids else existingRoamed + data.roamedGrids
     withContext(Dispatchers.IO) {
         settingsRepo.setWorkedGrids(mergedGrids)

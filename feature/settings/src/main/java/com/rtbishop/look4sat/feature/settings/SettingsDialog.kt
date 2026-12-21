@@ -122,30 +122,42 @@ fun PositionDialog(lat: Double, lon: Double, dismiss: () -> Unit, save: (Double,
     val latValue = rememberSaveable { mutableStateOf(lat.toString()) }
     val lonValue = rememberSaveable { mutableStateOf(lon.toString()) }
     val titleText = stringResource(id = R.string.prefs_station_title)
-    val onAccept = { saveValues(latValue.value, lonValue.value, save).also { dismiss() } }
+    var invalid by rememberSaveable { mutableStateOf(false) }
+    val onAccept = {
+        val latitude = latValue.value.trim().toDoubleOrNull()
+        val longitude = lonValue.value.trim().toDoubleOrNull()
+        if (latitude != null && longitude != null && latitude >= -90.0 && latitude < 90.0 &&
+            longitude in -180.0..180.0
+        ) {
+            save(latitude, longitude)
+            dismiss()
+        } else {
+            invalid = true
+        }
+    }
     SharedDialog(title = titleText, onCancel = dismiss, onAccept = onAccept) {
         OutlinedTextField(
             value = latValue.value,
-            onValueChange = { latValue.value = it },
+            onValueChange = { latValue.value = it; invalid = false },
+            isError = invalid,
             label = { Text(text = stringResource(id = R.string.prefs_station_lat_text)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalSpacing.current.large),
         )
         OutlinedTextField(
             value = lonValue.value,
-            onValueChange = { lonValue.value = it },
+            onValueChange = { lonValue.value = it; invalid = false },
+            isError = invalid,
             label = { Text(text = stringResource(id = R.string.prefs_station_lon_text)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalSpacing.current.large),
         )
-        Spacer(modifier = Modifier.height(0.dp))
+        if (invalid) {
+            Text(
+                text = stringResource(R.string.prefs_loc_input_error),
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = LocalSpacing.current.large)
+            )
+        }
     }
-}
-
-private fun saveValues(latValue: String, lonValue: String, save: (Double, Double) -> Unit) {
-    val latitude = latValue.toDoubleOrNull() ?: 0.0
-    val longitude = lonValue.toDoubleOrNull() ?: 0.0
-    val newLatitude = if (latitude > 90) 90.0 else if (latitude < -90) -90.0 else latitude
-    val newLongitude = if (longitude > 180) 180.0 else if (longitude < -180) -180.0 else longitude
-    save(newLatitude, newLongitude)
 }
 
 @Preview(showBackground = true)

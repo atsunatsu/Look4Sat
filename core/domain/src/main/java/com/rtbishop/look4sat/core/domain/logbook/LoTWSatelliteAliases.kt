@@ -74,7 +74,7 @@ object LoTWSatelliteAliases {
         "LO87" to "LO-87", "LUSAT" to "LO-19", "LUSEX" to "LO-87",
         "MAYA3" to "MAYA-3", "MAYA4" to "MAYA-4", "MESAT1" to "MO-122",
         "MESAT1OSCAR" to "MO-122", "MESAT1OSCAR122" to "MO-122", "MIRSAT1" to "MO-112",
-        "MO122" to "MO-122", "MTCUBE2" to "IO-117", "NA1SS" to "ARISS",
+        "MO122" to "MO-122", "NA1SS" to "ARISS",
         "NAYIF1" to "EO-88", "NEWSAT1" to "LO-87", "NO103" to "NO-103",
         "NO104" to "NO-104", "NO44" to "NO-44", "NO83" to "NO-83",
         "NO84" to "NO-84", "NUSAT1" to "LO-87", "ORARI" to "IO-86",
@@ -105,6 +105,7 @@ object LoTWSatelliteAliases {
      * (SO-50)") still resolves. Keys shorter than 5 characters never match loosely.
      */
     fun lookup(name: String): String? {
+        if (isMtcube2(name)) return null
         val normalized = normalize(name)
         table[normalized]?.let { return it }
         return table.entries
@@ -121,11 +122,19 @@ object LoTWSatelliteAliases {
      * from [table], then an official name contained in the tracker name. Returns the official
      * name, or null when the tracker name is not an ARRL satellite at all.
      */
+    internal fun isMtcube2(name: String): Boolean {
+        val nameKey = normalize(name)
+        return listOf("MTCUBE2", "ROBUSTA1F", "FX6FRA").any { nameKey.contains(it) }
+    }
+
     fun resolve(name: String, officialNames: Collection<String>): String? {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return null
         val normalized = trimmed.uppercase(Locale.US)
         officialNames.firstOrNull { it.equals(trimmed, true) }?.let { return it }
+        // A co-launched mission is not GreenCube, even if an old source put both names
+        // in a single field. An exact user-entered official name remains accepted above.
+        if (isMtcube2(trimmed)) return null
         lookup(trimmed)?.let { alias -> officialNames.firstOrNull { it.equals(alias, true) }?.let { return it } }
         return officialNames.firstOrNull { it.length > 1 && normalized.contains(it) }
     }

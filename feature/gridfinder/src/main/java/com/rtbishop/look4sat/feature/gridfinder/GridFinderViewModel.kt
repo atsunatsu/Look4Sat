@@ -167,10 +167,10 @@ class GridFinderViewModel(
                 providerReady = geometry != null,
                 fix = fix,
                 geometry = geometry,
-                claimableGrids = claimable,
+                nearbyGrids = claimable,
                 status = if (claimable.isEmpty()) null else gridFixStatus(claimable),
                 preciseFixesInARow = gate.streak,
-                isStandingConfirmed = gate.isConfirmed
+                isPrecisionStable = gate.isConfirmed
             )
         }
     }
