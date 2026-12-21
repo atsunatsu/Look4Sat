@@ -89,7 +89,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPass
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
-import com.rtbishop.look4sat.core.domain.predict.SegmentedOrbitalObject
 import com.rtbishop.look4sat.core.domain.model.RadioControlSettings
 import com.rtbishop.look4sat.core.domain.repository.IContainerProvider
 import com.rtbishop.look4sat.core.domain.repository.MutualPassData
@@ -109,38 +108,7 @@ import com.rtbishop.look4sat.core.presentation.layoutPadding
 import com.rtbishop.look4sat.core.presentation.sheetDialogContainerColor
 import com.rtbishop.look4sat.core.presentation.sheetDialogShape
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import kotlin.math.PI
-import kotlin.math.roundToLong
-
-@Composable
-private fun OrbitalEpochLabel(pass: OrbitalPass, positionTime: Long) {
-    val orbit = pass.orbitalObject
-    val data = (orbit as? SegmentedOrbitalObject)?.orbitalDataAt(positionTime) ?: orbit.data
-    val epochMillis = (315446400000L + data.epochDaynum * 86_400_000.0).roundToLong()
-    val epoch = remember(epochMillis) {
-        SimpleDateFormat("yyyy-MM-dd HH:mm 'UTC'", Locale.getDefault()).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }.format(Date(epochMillis))
-    }
-    val ageHours = ((positionTime - epochMillis) / 3_600_000.0).coerceAtLeast(0.0).toLong()
-    val isSegment = orbit is SegmentedOrbitalObject && data !== orbit.data
-    Text(
-        text = when {
-            isSegment -> stringResource(R.string.radar_iss_fit_epoch, epoch)
-            ageHours >= 48 -> stringResource(R.string.radar_orbit_epoch_older, epoch, ageHours)
-            else -> stringResource(R.string.radar_orbit_epoch_age, epoch, ageHours)
-        },
-        modifier = Modifier.fillMaxWidth(),
-        textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.labelSmall,
-        color = if (!isSegment && ageHours >= 48) MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.onSurfaceVariant
-    )
-}
 
 /** Result from the full-screen grid map, including cancellation (grid = null). */
 data class RadarGridPickResult(val grid: String?)
@@ -484,9 +452,6 @@ private fun RadarScreen(
                     NextPassRow(pass = upcomingPass, modifier = Modifier.weight(1f), isUtc = uiState.isUtc)
                     toolsMenu()
                 }
-            }
-            uiState.currentPass?.let { pass ->
-                OrbitalEpochLabel(pass, uiState.orbitalPos?.time ?: System.currentTimeMillis())
             }
             if (isVertical) {
                 if (fillRadar && useLargeRadar) {
