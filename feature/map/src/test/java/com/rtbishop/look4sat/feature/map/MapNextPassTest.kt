@@ -32,4 +32,18 @@ class MapNextPassTest {
         assertEquals(upcoming, nextMapPass(cached, older.losTime))
         assertNull(nextMapPass(cached, upcoming.losTime))
     }
+
+    @Test fun expiredMovingDeepSpacePassDoesNotHideTheNextPass() {
+        val moving = older.copy(
+            orbitalObject = base.orbitalObject.data.copy(meanmo = 2.0).getObject()
+        )
+        org.junit.Assert.assertTrue(moving.isDeepSpace)
+        org.junit.Assert.assertFalse(moving.isContinuous)
+        assertEquals(upcoming, nextMapPass(listOf(moving, upcoming), moving.losTime))
+    }
+
+    @Test fun continuousPassRemainsSelectableBeyondTheSearchWindow() {
+        val continuous = older.copy(hasAos = false, hasLos = false)
+        assertEquals(continuous, nextMapPass(listOf(continuous), continuous.losTime))
+    }
 }

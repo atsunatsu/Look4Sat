@@ -101,7 +101,7 @@ class PassesViewModel(
                     val historyCutoff = timeNow - _uiState.value.hoursBefore * 3600_000L
                     val filtered = allPasses
                         .let { if (showDeepSpace) it else it.filter { pass -> !pass.isDeepSpace } }
-                        .filter { pass -> pass.isDeepSpace || pass.losTime >= historyCutoff }
+                        .filter { pass -> pass.isContinuous || pass.losTime >= historyCutoff }
                     val processed = computePassProgress(filtered, timeNow)
                     val (nextPass, nextTime, isAos) = resolveNextPass(processed, timeNow)
                     val sunTimes = computeSunTimes(processed, isUtc)
@@ -186,14 +186,14 @@ class PassesViewModel(
         // The natural-day anchor is the DEVICE timezone, not the display timezone:
         // UTC midnight is 08:00 local for UTC+8 stations, when the sun is already
         // up — that would trip the white-night guard and render "--:--".
-        if (passes.any { it.isDeepSpace }) {
+        if (passes.any { it.isContinuous }) {
             val riseSet = findTodaySunRiseSet(stationPos, startOfDayMillis(System.currentTimeMillis(), TimeZone.getDefault()))
             val rise = if (riseSet.riseTimeMillis > 0) sdfTime.format(Date(riseSet.riseTimeMillis)) else "--:--"
             val set = if (riseSet.setTimeMillis > 0) sdfTime.format(Date(riseSet.setTimeMillis)) else "--:--"
             result["DeepSpace (period >225min)"] = rise to set
         }
         for (pass in passes) {
-            if (pass.isDeepSpace) continue
+            if (pass.isContinuous) continue
             val label = sdfDate.format(Date(pass.aosTime))
             if (label in result) continue
             val riseSet = findTodaySunRiseSet(stationPos, startOfDayMillis(pass.aosTime, TimeZone.getDefault()))
@@ -245,9 +245,9 @@ class PassesViewModel(
         val tz = if (isUtc) TimeZone.getTimeZone("UTC") else TimeZone.getDefault()
         val sdfDate = dateFormat(tz)
         val ordered = LinkedHashMap<String, List<OrbitalPass>>()
-        val deepSpace = passes.filter { it.isDeepSpace }
+        val deepSpace = passes.filter { it.isContinuous }
         if (deepSpace.isNotEmpty()) ordered["DeepSpace (period >225min)"] = deepSpace
-        passes.filter { !it.isDeepSpace }
+        passes.filter { !it.isContinuous }
             .groupByTo(LinkedHashMap()) { sdfDate.format(Date(it.aosTime)) }
             .forEach { (k, v) -> ordered[k] = v }
         return ordered
@@ -257,7 +257,7 @@ class PassesViewModel(
     private fun computePassProgress(passList: List<OrbitalPass>, time: Long): List<OrbitalPass> {
         val result = ArrayList<OrbitalPass>(passList.size)
         for (pass in passList) {
-            if (!pass.isDeepSpace && time > pass.aosTime) {
+            if (!pass.isContinuous && time > pass.aosTime) {
                 val deltaNow = time.minus(pass.aosTime).toFloat()
                 val deltaTotal = pass.losTime.minus(pass.aosTime).toFloat()
                 val newProgress = (deltaNow / deltaTotal).round(2)

@@ -260,7 +260,7 @@ class RadarViewModel(
             }
             trackingService.setTransponder(initialTransponder)
         }
-        val matchedPass = !pass.isDeepSpace &&
+        val matchedPass = !pass.isContinuous &&
             mutualSession.trackSamples.isNotEmpty() &&
             mutualSession.startTime == satelliteRepo.selectedPass.value.second &&
             mutualSession.endTime > mutualSession.startTime
@@ -281,7 +281,7 @@ class RadarViewModel(
             }
         }
 
-        if (!pass.isDeepSpace) {
+        if (!pass.isContinuous) {
             // For a matched session the pass has already been expanded to
             // station A's full horizon window by findCurrentPass().
             val track = satelliteRepo.getTrack(pass.orbitalObject, stationPos, pass.aosTime, pass.losTime)
@@ -309,7 +309,7 @@ class RadarViewModel(
             lastCelestialUpdateMs = timeNow
         }
 
-        val countdown = radarCountdown(pass.isDeepSpace, pass.aosTime, pass.losTime, timeNow)
+        val countdown = radarCountdown(pass.isContinuous, pass.aosTime, pass.losTime, timeNow)
         _uiState.update {
             it.copy(
                 currentTime = countdown.time, isTimeAos = countdown.isAos,

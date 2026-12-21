@@ -392,10 +392,10 @@ fun RadarPassMapScreenDestination(
         val filtered = allPasses.filter { candidate ->
             candidate.losTime > candidate.aosTime &&
                 (passSettings.showDeepSpace || !candidate.isDeepSpace) &&
-                (candidate.isDeepSpace || candidate.losTime >= cutoff)
+                (candidate.isContinuous || candidate.losTime >= cutoff)
         }
-        (filtered.filter { it.isDeepSpace }.sortedWith(compare) +
-            filtered.filterNot { it.isDeepSpace }.sortedWith(compare))
+        (filtered.filter { it.isContinuous }.sortedWith(compare) +
+            filtered.filterNot { it.isContinuous }.sortedWith(compare))
             .map { RadarPassMapDestination(it.catNum, it.aosTime, it.losTime) }
             .distinctBy { it.catNum to it.aosTime }
     }

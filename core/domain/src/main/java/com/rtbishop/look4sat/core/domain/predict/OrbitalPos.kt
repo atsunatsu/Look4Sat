@@ -22,7 +22,6 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 data class OrbitalPos(
     var azimuth: Double = 0.0,
@@ -37,7 +36,9 @@ data class OrbitalPos(
     var phase: Double = 0.0,
     var eclipseDepth: Double = 0.0,
     var eclipsed: Boolean = false,
-    var aboveHorizon: Boolean = false
+    var aboveHorizon: Boolean = false,
+    /** Magnitude of the propagated inertial velocity vector, in km/s. */
+    var speedKmPerSecond: Double = Double.NaN
 ) {
 
     fun getDownlinkFreq(freq: Long): Long {
@@ -48,10 +49,7 @@ data class OrbitalPos(
         return (freq.toDouble() * (SPEED_OF_LIGHT + distanceRate * 1000.0) / SPEED_OF_LIGHT).toLong()
     }
 
-    fun getOrbitalVelocity(): Double {
-        val radius = EARTH_RADIUS_M + altitude * 1000.0
-        return sqrt(GM_EARTH / radius) / 1000.0
-    }
+    fun getOrbitalVelocity(): Double = speedKmPerSecond
 
     fun getRangeCircle(): List<GeoPos> {
         val pointCount = 721
@@ -70,9 +68,4 @@ data class OrbitalPos(
         return rangeCirclePoints
     }
 
-    companion object {
-        // Pre-computed constants for orbital velocity calculation
-        private const val GM_EARTH = 3.986004418E14 // m^3/s^2
-        private const val EARTH_RADIUS_M = 6.37E6 // meters
-    }
 }

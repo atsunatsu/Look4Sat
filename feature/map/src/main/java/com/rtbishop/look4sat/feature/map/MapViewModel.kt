@@ -351,7 +351,7 @@ class MapViewModel(
     private fun selectDefaultSatellite(catnum: Int) {
         if (allSatellites.isNotEmpty()) {
             if (catnum == -1) {
-                nextMapPass(allPasses.filterNot { it.isDeepSpace }, System.currentTimeMillis())
+                nextMapPass(allPasses.filterNot { it.isContinuous }, System.currentTimeMillis())
                     ?.let { pass -> selectSatellite(pass.orbitalObject) }
             } else {
                 allSatellites.find { it.data.catnum == catnum }?.let { selectSatellite(it) }
@@ -697,7 +697,7 @@ class MapViewModel(
         nextMapPass(allPasses.filter { it.catNum == sat.data.catnum }, date.time)
             ?.let { satPass ->
                 orbitalPass = satPass
-                if (!satPass.isDeepSpace) {
+                if (!satPass.isContinuous) {
                     when {
                         date.time < satPass.aosTime -> {
                             // Pass hasn't started yet — count down to AOS
@@ -856,5 +856,5 @@ class MapViewModel(
 /** Expired records in pass history cannot hide an ongoing or upcoming pass. */
 internal fun nextMapPass(passes: List<OrbitalPass>, timeMs: Long): OrbitalPass? =
     passes.asSequence()
-        .filter { it.isDeepSpace || it.losTime > timeMs }
+        .filter { it.isContinuous || it.losTime > timeMs }
         .minByOrNull { it.aosTime }

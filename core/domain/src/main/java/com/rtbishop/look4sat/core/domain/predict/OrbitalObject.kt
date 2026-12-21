@@ -45,6 +45,7 @@ abstract class OrbitalObject(val data: OrbitalData) {
     // Pre-allocated reusable vectors to avoid GC pressure in hot loops
     private val obsPos = Vector4()
     private val obsVel = Vector4()
+    private val elevationWorkspace = OrbitalPos()
     private val rangeVector = Vector4()
     private val rgvelVector = Vector4()
     private val squintVector = Vector4()
@@ -95,7 +96,7 @@ abstract class OrbitalObject(val data: OrbitalData) {
         // Scale position and velocity vectors to km and km/sec
         convertSatState(position, velocity)
         // Calculate velocity of satellite
-        magnitude(velocity)
+        orbitalPos.speedKmPerSecond = velocity.w
         // Angles in rads, dist in km, vel in km/S. Calculate sat Az, El, Range and Range-rate.
         calculateObs(julUTC, position, velocity, pos, squintVector)
         calculateLatLonAlt(julUTC)
@@ -112,6 +113,8 @@ abstract class OrbitalObject(val data: OrbitalData) {
      */
     @Synchronized
     open fun getElevation(pos: GeoPos, time: Long): Double {
+        // A previously returned position must never be rewritten by this scratch calculation.
+        orbitalPos = elevationWorkspace
         julUTC = calcCurrentDaynum(time) + 2444238.5
         val tsince = (julUTC - julEpoch) * MIN_PER_DAY
         calculateSDP4orSGP4(tsince)
@@ -132,7 +135,7 @@ abstract class OrbitalObject(val data: OrbitalData) {
         val tsince = (julUTC - julEpoch) * MIN_PER_DAY
         calculateSDP4orSGP4(tsince)
         convertSatState(position, velocity)
-        magnitude(velocity)
+        orbitalPos.speedKmPerSecond = velocity.w
         calculateObs(julUTC, position, velocity, pos, squintVector)
         calculateLatLonAlt(julUTC)
         orbitalPos.time = time

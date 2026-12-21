@@ -22,6 +22,8 @@ import com.rtbishop.look4sat.core.domain.model.SatRadio
 import com.rtbishop.look4sat.core.domain.predict.GeoPos
 import com.rtbishop.look4sat.core.domain.predict.OrbitalObject
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPass
+import com.rtbishop.look4sat.core.domain.predict.findElevationPeak
+import com.rtbishop.look4sat.core.domain.predict.findHorizonWindows
 import com.rtbishop.look4sat.core.domain.predict.SegmentedOrbitalObject
 import com.rtbishop.look4sat.core.domain.source.Sources
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
@@ -224,9 +226,6 @@ class SatelliteRepo(
         val generation = calculationGeneration.begin()
         _isCalculating.value = true
         try {
-        // Normalize to the start of the current minute so that coarse 60-second stepping
-        // in getLeoPass always begins from the same phase, producing stable AOS/LOS times
-        val normalizedTime = time / 60_000L * 60_000L
         val currentSatellites = _satellites.value
         withContext(dispatcher) {
             val activeModes = modes.map { it.trim() }.filter { it.isNotEmpty() }
@@ -243,19 +242,18 @@ class SatelliteRepo(
             // Compute passes for each satellite in parallel
             val passLists = coroutineScope {
                 filteredSatellites.map { satellite ->
-                    async { satellite.getPasses(stationPos, normalizedTime, hoursAhead) }
+                    async { satellite.getPasses(stationPos, time, hoursAhead, minElevation) }
                 }.awaitAll()
             }
             // Flatten and filter in a single pass
-            val timeFuture = normalizedTime + (hoursAhead * 60L * 60L * 1000L)
+            val timeFuture = time + (hoursAhead * 60L * 60L * 1000L)
             val newPasses = ArrayList<OrbitalPass>()
             for (list in passLists) {
                 for (pass in list) {
                     if (
                         pass.losTime > time
                         && pass.aosTime < timeFuture
-                        && pass.maxElevation > minElevation
-                        && (pass.isDeepSpace || isAosInRange(pass.aosTime, aosStartMinute, aosEndMinute, invertAosTimeWindow))
+                        && (!pass.hasAos || isAosInRange(pass.aosTime, aosStartMinute, aosEndMinute, invertAosTimeWindow))
                     ) {
                         newPasses.add(pass)
                     }
@@ -296,106 +294,29 @@ class SatelliteRepo(
         return if (invertAosTimeWindow) !inRange else inRange
     }
 
-    private fun OrbitalObject.getPasses(pos: GeoPos, time: Long, hours: Int): List<OrbitalPass> {
-        val passes = mutableListOf<OrbitalPass>()
-        val endDate = time + hours * 60L * 60L * 1000L
-        val quarterOrbitMin = (this.data.orbitalPeriod / 4.0).toInt()
-        val decayed = this.data.hasDecayed(time)
-        var startDate = time
-        var shouldRewind = true
-        var lastAosDate: Long
-        var count = 0
-        if (this.willBeSeen(pos)) {
-            if (this.data.isDeepSpace) {
-                passes.add(getGeoPass(this, pos, time, decayed))
-            } else {
-                do {
-                    if (count > 0) shouldRewind = false
-                    val pass = getLeoPass(this, pos, startDate, shouldRewind, decayed)
-                    lastAosDate = pass.aosTime
-                    passes.add(pass)
-                    startDate = pass.losTime + (quarterOrbitMin * 3) * 60L * 1000L
-                    count++
-                } while (lastAosDate < endDate)
-            }
+    private fun OrbitalObject.getPasses(
+        pos: GeoPos, time: Long, hours: Int, minElevation: Double
+    ): List<OrbitalPass> {
+        val end = time + hours * 3_600_000L
+        return findHorizonWindows(pos, time, end).mapNotNull { window ->
+            val peak = findElevationPeak(pos, window)
+            val elevation = peak.radians.toDegrees()
+            if (!elevation.isFinite() || elevation <= minElevation) return@mapNotNull null
+            val atRise = getFullPosition(pos, window.start)
+            val atSet = getFullPosition(pos, window.end)
+            val atPeak = getFullPosition(pos, peak.time)
+            OrbitalPass(
+                aosTime = window.start,
+                aosAzimuth = atRise.azimuth.toDegrees().round(1),
+                losTime = window.end,
+                losAzimuth = atSet.azimuth.toDegrees().round(1),
+                altitude = atPeak.altitude.toInt(),
+                maxElevation = elevation.round(1),
+                orbitalObject = this,
+                hasDecayed = data.hasDecayed(time),
+                hasAos = window.hasRise,
+                hasLos = window.hasSet
+            )
         }
-        return passes
-    }
-
-    private fun getGeoPass(sat: OrbitalObject, pos: GeoPos, time: Long, decayed: Boolean): OrbitalPass {
-        val satPos = sat.getPosition(pos, time)
-        val aos = time - 24 * 60L * 60L * 1000L
-        val los = time + 24 * 60L * 60L * 1000L // val tca = (aos + los) / 2
-        val az = satPos.azimuth.toDegrees().round(1)
-        val elev = satPos.elevation.toDegrees().round(1)
-        val alt = satPos.altitude
-        return OrbitalPass(aos, az, los, az, alt.toInt(), elev, sat, hasDecayed = decayed)
-    }
-
-    private fun getLeoPass(sat: OrbitalObject, pos: GeoPos, time: Long, rewind: Boolean, decayed: Boolean): OrbitalPass {
-        val quarterOrbitMin = (sat.data.orbitalPeriod / 4.0).toInt()
-        var calendarTimeMillis = time
-        var elevation: Double
-        var maxElevation = 0.0
-        // rewind 1/4 of an orbit
-        if (rewind) calendarTimeMillis -= quarterOrbitMin * 60L * 1000L
-
-        // Use lightweight elevation check for coarse searching
-        if (sat.getElevation(pos, calendarTimeMillis) > 0.0) {
-            // move forward in 30 second intervals until the sat goes below the horizon
-            do {
-                calendarTimeMillis += 30 * 1000L
-            } while (sat.getElevation(pos, calendarTimeMillis) > 0.0)
-            // move forward 3/4 of an orbit
-            calendarTimeMillis += quarterOrbitMin * 3 * 60L * 1000L
-        }
-
-        // find the next time sat comes above the horizon (coarse: 60s steps)
-        do {
-            calendarTimeMillis += 60L * 1000L
-            elevation = sat.getElevation(pos, calendarTimeMillis)
-            if (elevation > maxElevation) maxElevation = elevation
-        } while (elevation < 0.0)
-
-        // refine AOS to ~500ms precision
-        calendarTimeMillis -= 60L * 1000L
-        do {
-            calendarTimeMillis += 500L
-            elevation = sat.getElevation(pos, calendarTimeMillis)
-            if (elevation > maxElevation) maxElevation = elevation
-        } while (elevation < 0.0)
-
-        // Get full position for AOS data (azimuth, altitude)
-        val aosPos = sat.getFullPosition(pos, calendarTimeMillis)
-        val aos = 1000 * ((aosPos.time + 500) / 1000)
-        val aosAz = aosPos.azimuth.toDegrees().round(1)
-
-        // find when sat goes below (coarse: 30s steps)
-        do {
-            calendarTimeMillis += 30L * 1000L
-            elevation = sat.getElevation(pos, calendarTimeMillis)
-            if (elevation > maxElevation) maxElevation = elevation
-        } while (elevation > 0.0)
-
-        // refine LOS to ~500ms precision
-        calendarTimeMillis -= 30L * 1000L
-        do {
-            calendarTimeMillis += 500L
-            elevation = sat.getElevation(pos, calendarTimeMillis)
-            if (elevation > maxElevation) maxElevation = elevation
-        } while (elevation > 0.0)
-
-        // Get full position for LOS data (azimuth, altitude)
-        val losPos = sat.getFullPosition(pos, calendarTimeMillis)
-        val los = 1000 * ((losPos.time + 500) / 1000)
-        val losAz = losPos.azimuth.toDegrees().round(1)
-
-        // Get altitude at approximate TCA (max elevation)
-        val tcaTime = (aos + los) / 2
-        val tcaPos = sat.getFullPosition(pos, tcaTime)
-        val alt = tcaPos.altitude
-
-        val elev = maxElevation.toDegrees().round(1)
-        return OrbitalPass(aos, aosAz, los, losAz, alt.toInt(), elev, sat, hasDecayed = decayed)
     }
 }
