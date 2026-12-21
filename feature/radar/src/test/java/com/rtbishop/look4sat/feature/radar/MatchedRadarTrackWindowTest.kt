@@ -1,65 +1,37 @@
 package com.rtbishop.look4sat.feature.radar
 
 import com.rtbishop.look4sat.core.domain.predict.GeoPos
+import com.rtbishop.look4sat.core.domain.predict.HorizonWindow
 import com.rtbishop.look4sat.core.domain.repository.MutualPassData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 class MatchedRadarTrackWindowTest {
     @Test
-    fun extendsLocalRadarTrackBeforeAndAfterMutualVisibility() {
-        val localAos = 120_000L
-        val localLos = 660_000L
-        val (start, end) = expandMatchedRadarLocalVisibilityWindow(
-            mutualStart = 240_000L,
-            mutualEnd = 480_000L
-        ) { it in localAos until localLos }
-
-        assertTrue("local AOS should be recovered", abs(start - localAos) <= 1_000L)
-        assertTrue("local LOS should be recovered", abs(end - localLos) <= 1_000L)
+    fun keepsBothRealEndpointsOfALongStationPass() {
+        val hour = 3_600_000L
+        val local = HorizonWindow(8 * hour, 12 * hour, true, true)
+        val remote = HorizonWindow(10 * hour, 10 * hour + hour / 3, true, true)
+        assertEquals(local, matchedRadarHorizon(local, remote.start, remote.end))
+        assertEquals(remote, matchedRadarHorizon(remote, remote.start, remote.end))
     }
 
     @Test
-    fun keepsAlreadyCompleteLocalPass() {
-        val (start, end) = expandMatchedRadarLocalVisibilityWindow(
-            mutualStart = 120_000L,
-            mutualEnd = 660_000L
-        ) { it in 120_000L..660_000L }
-
-        assertEquals(120_000L, start)
-        assertEquals(660_000L, end)
-    }
-
-    @Test
-    fun preservesWindowIfStationPositionNoLongerMatches() {
-        val mutualStart = 240_000L
-        val mutualEnd = 480_000L
-        assertEquals(
-            mutualStart to mutualEnd,
-            expandMatchedRadarLocalVisibilityWindow(mutualStart, mutualEnd) { false }
-        )
-    }
-
-    @Test
-    fun rejectsEmptyWindow() {
-        assertEquals(
-            240_000L to 120_000L,
-            expandMatchedRadarLocalVisibilityWindow(240_000L, 120_000L) { true }
-        )
+    fun commonBoundsNeverBecomeStationEventsWhenMetadataIsMissing() {
+        val commonStart = 240_000L
+        val commonEnd = 480_000L
+        val limited = HorizonWindow(260_000L, 480_000L, true, true)
+        val unknown = HorizonWindow(commonStart, commonEnd, false, false)
+        assertEquals(unknown, matchedRadarHorizon(null, commonStart, commonEnd))
+        assertEquals(unknown, matchedRadarHorizon(limited, commonStart, commonEnd))
     }
 
     @Test
     fun oppositeStationDotDisappearsAtItsOwnLosNotAtMutualEnd() {
-        // The local station sets earlier, so mutual visibility ends at 480s,
-        // but the opposite station can still see the satellite until 660s.
-        val (remoteAos, remoteLos) = expandMatchedRadarLocalVisibilityWindow(
-            mutualStart = 240_000L,
-            mutualEnd = 480_000L
-        ) { it in 120_000L until 660_000L }
-
-        val remoteWindow = remoteAos to remoteLos
+        val remote = HorizonWindow(120_000L, 660_000L, true, true)
+        val window = matchedRadarHorizon(remote, 240_000L, 480_000L)
+        val remoteWindow = window.start to window.end
         assertTrue(isWithinMatchedRadarWindow(480_000L, remoteWindow))
         assertTrue(isWithinMatchedRadarWindow(600_000L, remoteWindow))
         assertTrue(!isWithinMatchedRadarWindow(660_000L, remoteWindow))

@@ -64,6 +64,27 @@ class MutualViewModelTest {
         advanceUntilIdle()
     }
 
+    @Test
+    fun `old search result keeps both observers and horizons after editing inputs`() = runTest(mainDispatcherRule.dispatcher.scheduler) {
+        val vm = createVm(satellites = listOf(TestOrbits.ISS))
+        vm.onStationBGrid("OL73")
+        queryAndSettle(vm)
+        val result = vm.uiState.value.mutualPasses.first()
+        val original = result.toRadarData("A", "B")
+        vm.onStationAGrid("FN31")
+        vm.onStationBGrid("IO91")
+        val afterEdit = vm.uiState.value.mutualPasses.first().toRadarData("A", "B")
+
+        assertEquals(original, afterEdit)
+        assertEquals("OL73", afterEdit.stationBGrid)
+        assertEquals(23.13, afterEdit.stationALatitude!!, 1e-9)
+        assertEquals(114.0 + 1, afterEdit.stationBLongitude!!, 1e-9)
+        val local = afterEdit.stationAWindow!!
+        val remote = afterEdit.stationBWindow!!
+        assertTrue(local.start <= result.startTime && local.end >= result.endTime)
+        assertTrue(remote.start <= result.startTime && remote.end >= result.endTime)
+    }
+
     // ---------------------------------------------------------------- init
 
     @Test

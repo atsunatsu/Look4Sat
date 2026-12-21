@@ -210,7 +210,7 @@ fun RowScope.NextPassRow(pass: OrbitalPass, modifier: Modifier = Modifier, isUtc
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = sdfTime.format(Date(pass.aosTime)),
+                    text = if (pass.hasAos) sdfTime.format(Date(pass.aosTime)) else "—",
                     fontSize = 15.sp,
                     modifier = Modifier.weight(1f)
                 )
@@ -222,7 +222,13 @@ fun RowScope.NextPassRow(pass: OrbitalPass, modifier: Modifier = Modifier, isUtc
                     Text(text = "${pass.altitude} km", fontSize = 15.sp)
                 }
                 Text(
-                    text = stringResource(R.string.pass_aosLos, pass.aosAzimuth.toInt(), pass.losAzimuth.toInt()),
+                    text = if (pass.hasAos && pass.hasLos) {
+                        stringResource(R.string.pass_aosLos, pass.aosAzimuth.toInt(), pass.losAzimuth.toInt())
+                    } else {
+                        val aos = if (pass.hasAos) "${pass.aosAzimuth.toInt()}°" else "—"
+                        val los = if (pass.hasLos) "${pass.losAzimuth.toInt()}°" else "—"
+                        "$aos / $los"
+                    },
                     fontSize = 15.sp,
                     textAlign = TextAlign.End,
                     modifier = Modifier.weight(1f)

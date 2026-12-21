@@ -167,13 +167,27 @@ private fun refineElevationPeak(start: Long, end: Long, elevation: (Long) -> Dou
     return ElevationPeak(midpoint, elevation(midpoint))
 }
 
+data class HorizonIntersection(
+    val common: HorizonWindow,
+    val stationA: HorizonWindow,
+    val stationB: HorizonWindow
+)
+
 /** Intersect geometric windows without sampling their (potentially very short) overlap. */
 fun intersectHorizonWindows(
     stationA: List<HorizonWindow>,
     stationB: List<HorizonWindow>,
     start: Long,
     end: Long
-): List<HorizonWindow> = buildList {
+): List<HorizonWindow> = intersectStationHorizons(stationA, stationB, start, end).map { it.common }
+
+/** Keep each observer's original AOS/LOS instead of inferring it from the shared interval. */
+fun intersectStationHorizons(
+    stationA: List<HorizonWindow>,
+    stationB: List<HorizonWindow>,
+    start: Long,
+    end: Long
+): List<HorizonIntersection> = buildList {
     var i = 0
     var j = 0
     while (i < stationA.size && j < stationB.size) {
@@ -184,7 +198,8 @@ fun intersectHorizonWindows(
         if (hi > lo && lo < end && hi > start) {
             val rise = (a.start == lo && a.hasRise) || (b.start == lo && b.hasRise)
             val set = (a.end == hi && a.hasSet) || (b.end == hi && b.hasSet)
-            add(HorizonWindow(if (rise) lo else maxOf(lo, start), if (set) hi else minOf(hi, end), rise, set))
+            val common = HorizonWindow(if (rise) lo else maxOf(lo, start), if (set) hi else minOf(hi, end), rise, set)
+            if (common.end > common.start) add(HorizonIntersection(common, a, b))
         }
         if (a.end <= b.end) i++
         if (b.end <= a.end) j++
