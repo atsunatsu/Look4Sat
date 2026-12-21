@@ -18,6 +18,56 @@ import org.junit.Test
 class AdifCodecTest {
 
     @Test
+    fun endTimeWithoutDateUsesSameOrFollowingUtcDay() {
+        val sameDay = AdifCodec.decode(
+            "<CALL:5>N0XYZ<QSO_DATE:8>20261231<TIME_ON:4>1210<TIME_OFF:4>1215<EOR>"
+        ).single()
+        val rollover = AdifCodec.decode(
+            "<CALL:5>N0XYZ<QSO_DATE:8>20261231<TIME_ON:4>2358<TIME_OFF:6>000300<EOR>"
+        ).single()
+        assertEquals(sameDay.startUtcMillis + 300_000L, sameDay.endUtcMillis)
+        assertEquals(rollover.startUtcMillis + 300_000L, rollover.endUtcMillis)
+        val exported = AdifCodec.encode(listOf(rollover))
+        assertTrue(exported.contains("<QSO_DATE_OFF:8>20270101"))
+        assertTrue(exported.contains("<TIME_OFF:6>000300"))
+        assertEquals(rollover.endUtcMillis, AdifCodec.decode(exported).single().endUtcMillis)
+    }
+
+    @Test
+    fun explicitEndDateTakesPrecedenceAndMissingEndStaysMissing() {
+        val start = "<CALL:5>N0XYZ<QSO_DATE:8>20261220<TIME_ON:4>2358"
+        val explicit = AdifCodec.decode(start + "<QSO_DATE_OFF:8>20261222<TIME_OFF:4>0003<EOR>").single()
+        assertEquals(explicit.startUtcMillis + 86_700_000L, explicit.endUtcMillis)
+        assertEquals(null, AdifCodec.decode(start + "<EOR>").single().endUtcMillis)
+        assertEquals(null, AdifCodec.decode(start + "<TIME_OFF:4>2561<EOR>").single().endUtcMillis)
+    }
+
+    @Test
+    fun singleOwnSquareExportsOnlyThePrimaryGrid() {
+        val start = "<CALL:5>N0XYZ<QSO_DATE:8>20261220<TIME_ON:4>1200"
+        val qso = AdifCodec.decode(start + "<MY_GRIDSQUARE:6>OL62AA<EOR>").single()
+        val exported = AdifCodec.encode(listOf(qso))
+        assertTrue(exported.contains("<MY_GRIDSQUARE:6>OL62AA"))
+        assertFalse(exported.contains("<MY_VUCC_GRIDS:"))
+        assertEquals("OL62AA", AdifCodec.decode(exported).single().myGrid)
+        val legacy = AdifCodec.encode(listOf(qso.copy(myGrid = "", myFullGrids = emptyList(), vuccGrids = listOf("OL62"))))
+        assertTrue(legacy.contains("<MY_GRIDSQUARE:4>OL62"))
+        assertFalse(legacy.contains("<MY_VUCC_GRIDS:"))
+    }
+
+    @Test
+    fun twoAndFourOwnBoundarySquaresStillRoundTrip() {
+        val start = "<CALL:5>N0XYZ<QSO_DATE:8>20261220<TIME_ON:4>1200<GRIDSQUARE:4>ON53"
+        for (grids in listOf("OL62AA,OL61AX", "OL62,OL61,OL72,OL71")) {
+            val qso = AdifCodec.decode(start + "<MY_VUCC_GRIDS:${grids.length}>" + grids + "<EOR>").single()
+            val exported = AdifCodec.encode(listOf(qso))
+            assertTrue(exported.contains("<MY_VUCC_GRIDS:${grids.length}>" + grids))
+            assertTrue(exported.contains("<GRIDSQUARE:4>ON53"))
+            assertEquals(qso.myFullGrids, AdifCodec.decode(exported).single().myFullGrids)
+        }
+    }
+
+    @Test
     fun outgoingAdifDefaultsMissingSignalReportsByMode() {
         fun encode(mode: String, sent: String = "", received: String = "") = AdifCodec.encode(
             listOf(QsoRecord(
