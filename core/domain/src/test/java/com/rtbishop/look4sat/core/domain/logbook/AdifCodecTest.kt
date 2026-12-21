@@ -359,11 +359,11 @@ class AdifCodecTest {
             theirCallsign = "N0CALL",
             myCallsign = "BA7OPF",
             myGrid = "OL62TI",
-            vuccGrids = listOf("OL62"),
+            vuccGrids = listOf("OL62", "OL61"),
             satelliteName = "SO-50"
         )
         val adif = AdifCodec.encode(listOf(record), includeStationCallsign = false)
-        assertTrue(adif.contains("<MY_VUCC_GRIDS:4>OL62"))
+        assertTrue(adif.contains("<MY_VUCC_GRIDS:9>OL62,OL61"))
         assertFalse(adif.contains("<VUCC_GRIDS:"))
         assertFalse(adif.contains("<GRIDSQUARE:"))
     }
