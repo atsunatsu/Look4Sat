@@ -728,7 +728,4 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="prefs_data_last_usable">Last usable download or import: %1$s</string>
     <string name="prefs_data_fetch_partial">Some sources did not return usable data.</string>
     <string name="prefs_data_fetch_failed">No source returned usable data.</string>
-    <string name="radar_orbit_epoch_age">Orbit epoch %1$s · %2$d h old</string>
-    <string name="radar_orbit_epoch_older">Orbit epoch %1$s · %2$d h old (older elements)</string>
-    <string name="radar_iss_fit_epoch">ISS prediction segment starts %1$s</string>
 </resources>

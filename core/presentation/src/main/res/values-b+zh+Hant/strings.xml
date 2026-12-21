@@ -700,7 +700,4 @@
     <string name="prefs_data_last_usable">最近取得可用資料：%1$s</string>
     <string name="prefs_data_fetch_partial">部分來源未傳回可用資料。</string>
     <string name="prefs_data_fetch_failed">所有來源均未傳回可用資料。</string>
-    <string name="radar_orbit_epoch_age">星曆曆元 %1$s · 距今 %2$d 小時</string>
-    <string name="radar_orbit_epoch_older">星曆曆元 %1$s · 距今 %2$d 小時（較舊）</string>
-    <string name="radar_iss_fit_epoch">ISS 預測分段起點 %1$s</string>
 </resources>
