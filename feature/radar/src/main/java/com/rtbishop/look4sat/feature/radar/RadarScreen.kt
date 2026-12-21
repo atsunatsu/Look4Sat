@@ -129,13 +129,11 @@ private fun OrbitalEpochLabel(pass: OrbitalPass, positionTime: Long) {
     val ageHours = ((positionTime - epochMillis) / 3_600_000.0).coerceAtLeast(0.0).toLong()
     val isSegment = orbit is SegmentedOrbitalObject && data !== orbit.data
     Text(
-        text = stringResource(
-            when {
-                isSegment -> R.string.radar_iss_fit_epoch
-                ageHours >= 48 -> R.string.radar_orbit_epoch_older
-                else -> R.string.radar_orbit_epoch_age
-            }, epoch, ageHours
-        ),
+        text = when {
+            isSegment -> stringResource(R.string.radar_iss_fit_epoch, epoch)
+            ageHours >= 48 -> stringResource(R.string.radar_orbit_epoch_older, epoch, ageHours)
+            else -> stringResource(R.string.radar_orbit_epoch_age, epoch, ageHours)
+        },
         modifier = Modifier.fillMaxWidth(),
         textAlign = TextAlign.Center,
         style = MaterialTheme.typography.labelSmall,

@@ -247,7 +247,7 @@ class DatabaseRepoTest {
         assertTrue(localSource.insertedEntries.all { it.meanmo == 15.0 })
         assertEquals(listOf(101101, 101102), settingsRepo.satelliteTypeIdsByType["SatNOGS"])
         assertTrue(localSource.insertedEntries.single { it.catnum == 101101 }.catnum in Sources.amSatFmCatnums)
-        assertTrue(localSource.insertedEntries.single { it.catnum == 101102 }.catnum in Sources.amSatLinearCatnums)
+        assertTrue(localSource.insertedEntries.single { it.catnum == 101102 }.catnum in Sources.crossModeCatnums)
     }
 
     @Test
