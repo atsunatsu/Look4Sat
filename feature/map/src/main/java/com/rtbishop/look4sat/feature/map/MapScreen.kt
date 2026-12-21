@@ -3320,13 +3320,13 @@ private fun setAwardMode(
     val overlay = mapView.overlays.getOrNull(OVERLAY_GRID)
     if (overlay is AwardBoundaryOverlay) {
         overlay.isEnabled = true
-        overlay.regions = AwardBoundaryData.load(mapView.context, asset)
+        overlay.setAwardRegions(mapView.context, asset)
         overlay.workedCodes = workedCodes
         overlay.pendingCodes = if (award == AwardType.WAIPA) pendingCodes else emptySet()
     } else {
         mapView.overlays[OVERLAY_GRID] = AwardBoundaryOverlay().apply {
             isEnabled = true
-            regions = AwardBoundaryData.load(mapView.context, asset)
+            setAwardRegions(mapView.context, asset)
             this.workedCodes = workedCodes
             this.pendingCodes = if (award == AwardType.WAIPA) pendingCodes else emptySet()
             applyTheme(mapIsLightUi == true)
