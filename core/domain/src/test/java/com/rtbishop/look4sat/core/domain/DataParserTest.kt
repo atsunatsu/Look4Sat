@@ -322,7 +322,15 @@ class DataParserTest {
 
     @Test
     fun `Given valid data streams parsed results match`() = runTest(testDispatcher) {
-        assert(dataParser.parseCSVStream(validCSVStream) == dataParser.parseTLEStream(validTLEStream))
+        val csv = dataParser.parseCSVStream(validCSVStream)
+        val tle = dataParser.parseTLEStream(validTLEStream)
+        assertEquals(tle.size, csv.size)
+        for ((csvRow, tleRow) in csv.zip(tle)) {
+            // Same physical precision, not identical floating-point evaluation order.
+            assertEquals(tleRow.epoch, csvRow.epoch, 1e-8)
+            assertEquals(tleRow.bstar, csvRow.bstar, 1e-12)
+            assertEquals(tleRow, csvRow.copy(epoch = tleRow.epoch, bstar = tleRow.bstar))
+        }
     }
 
     @Test

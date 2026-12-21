@@ -307,7 +307,7 @@ private suspend fun firstSlotStatus(vararg reports: String): SatSlot? {
     val page = AmSatRepository(
         FakeAmSatRemoteSource(reportsJson = amSatReportsJson(*reports)), nowMillis = { fixtureNowSec * 1000 }
     ).fetchStatus()
-    return page?.statuses?.single()?.days?.get(0)?.slots?.firstOrNull { it.reportIds.isNotEmpty() }
+    return page?.statuses?.single()?.days?.get(0)?.slots?.firstOrNull()
 }
 
 private val fixtureNowSec = java.time.Instant.parse("2026-12-21T23:59:59Z").epochSecond
