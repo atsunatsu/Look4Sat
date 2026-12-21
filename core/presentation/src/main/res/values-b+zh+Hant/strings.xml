@@ -535,15 +535,15 @@
 
     <!-- 网格寻线（VUCC 网格线／网格角实地导航） -->
     <string name="gridfinder_title">網格尋線</string>
-    <string name="gridfinder_status_corner">位於網格點上</string>
-    <string name="gridfinder_status_line">位於網格線上</string>
+    <string name="gridfinder_status_corner">接近網格交點</string>
+    <string name="gridfinder_status_line">接近網格邊界</string>
     <string name="gridfinder_status_inside">在網格內部</string>
     <string name="gridfinder_status_unknown">位置不可用</string>
     <string name="gridfinder_status_waiting">正在獲取定位…</string>
     <string name="gridfinder_status_blocked">需要定位許可權</string>
     <string name="gridfinder_status_disabled">本機定位服務未開啟</string>
-    <string name="gridfinder_status_confirmed">已由 %1$d 次連續滿足 20 英尺規則的定位確認</string>
-    <string name="gridfinder_status_unconfirmed">尚未確認：精度達 6.1 m 的連續定位 %1$d/%2$d 次</string>
+    <string name="gridfinder_status_confirmed">連續 %1$d 次定位達到 GPS 精度要求</string>
+    <string name="gridfinder_status_unconfirmed">GPS 精度尚未穩定：連續 %1$d/%2$d 次定位達到 20 英尺要求</string>
     <string name="gridfinder_grant_permission">授予定位許可權</string>
     <string name="gridfinder_card_location">位置</string>
     <string name="gridfinder_card_corner">最近網格點引導</string>
@@ -552,7 +552,7 @@
     <string name="gridfinder_card_map">近距離網格圖</string>
     <string name="gridfinder_card_fix">定位質量</string>
     <string name="gridfinder_card_compass">羅盤</string>
-    <string name="gridfinder_label_claimable">此處可計分的網格</string>
+    <string name="gridfinder_label_claimable">附近的 VUCC 網格</string>
     <string name="gridfinder_label_grid4">網格 (4)</string>
     <string name="gridfinder_label_grid6">網格 (6)</string>
     <string name="gridfinder_label_grid8">網格 (8)</string>
@@ -582,13 +582,13 @@
     <string name="gridfinder_compass_disabled_hint">設定裡未開啟羅盤，錶盤按正北朝上顯示。方位角數字仍可引導你</string>
     <string name="gridfinder_compass_unavailable_hint">本機沒有磁力感測器 —— 請按方位角數字導航</string>
     <string name="gridfinder_compass_hint">請平持手機，箭頭指向應走的方向</string>
-    <string name="gridfinder_vucc_rule_note">VUCC 20 英尺規則：%1$.1f m</string>
+    <string name="gridfinder_vucc_rule_note">20 英尺（%1$.1f 公尺）是 GPS 誤差上限，不是離線的容許距離。要計多個格，臺站必須同時實際佔據這些格。</string>
     <string name="gridfinder_direction_north">北</string>
     <string name="gridfinder_direction_south">南</string>
     <string name="gridfinder_direction_east">東</string>
     <string name="gridfinder_direction_west">西</string>
     <string name="gridfinder_action_set_lotw_station">設為 LoTW 上傳台址（%1$s）</string>
-    <string name="gridfinder_lotw_station_hint">預填上傳臺站網格：上傳時 LoTW 按這些格記錄（線上 2 格、角上 4 格）；證書呼號保持不變。</string>
+    <string name="gridfinder_lotw_station_hint">只預填 GPS 定位所在的網格。如確認臺站同時實際佔據多個格，請在 LoTW 上傳設定中手動填寫。</string>
 
     <string name="control_diagnostics_clear">清空診斷</string>
     <string name="control_diagnostics_count">控制診斷：%1$d 條事件</string>

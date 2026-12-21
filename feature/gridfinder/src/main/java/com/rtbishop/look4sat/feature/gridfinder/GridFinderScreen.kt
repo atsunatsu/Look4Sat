@@ -95,12 +95,12 @@ fun GridFinderDestination(
     ) { granted -> viewModel.onAction(GridFinderAction.LocationPermissionResult(granted)) }
     val requestLocationPermission = { permissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) }
     var hasAskedPermission by rememberSaveable { mutableStateOf(false) }
-    // "Set as LoTW station": hand the grids the operator currently stands on
-    // (1 inside, 2 on a line, 4 on a corner) to the upload station page.
+    // Only prefill the containing grid. Multi-grid occupation requires an
+    // operator decision and can be entered manually in the upload settings.
     val openLoTWStation: () -> Unit = {
-        val grids = uiState.claimableGrids
-        if (grids.isNotEmpty()) {
-            container.setPendingLoTWStationGrid(grids.joinToString(","))
+        val containingGrid = uiState.geometry?.grid4
+        if (containingGrid != null) {
+            container.setPendingLoTWStationGrid(containingGrid)
             onOpenLoTWStation()
         }
     }
@@ -199,7 +199,7 @@ private fun GridFinderScreen(
 
 @Composable
 private fun StandingCard(uiState: GridFinderState, requestLocationPermission: () -> Unit) {
-    val grids = uiState.claimableGrids.joinToString(" · ")
+    val grids = uiState.nearbyGrids.joinToString(" · ")
     val (headline, tint) = when {
         !uiState.permissionGranted -> stringResource(R.string.gridfinder_status_blocked) to ElevationLowColor
         !uiState.providerEnabled -> stringResource(R.string.gridfinder_status_disabled) to ElevationLowColor
@@ -234,7 +234,7 @@ private fun StandingCard(uiState: GridFinderState, requestLocationPermission: ()
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            uiState.isStandingConfirmed -> Text(
+            uiState.isPrecisionStable -> Text(
                 text = stringResource(R.string.gridfinder_status_confirmed, PRECISE_FIXES_REQUIRED),
                 fontSize = 12.sp,
                 color = ElevationHighColor
@@ -301,8 +301,8 @@ private fun LocationCard(
                     color = ElevationHighColor
                 )
             }
-            val claimable = uiState.claimableGrids
-            if (claimable.isNotEmpty()) {
+            val containingGrid = uiState.geometry?.grid4
+            if (containingGrid != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Button(
                     onClick = openLoTWStation,
@@ -311,7 +311,7 @@ private fun LocationCard(
                     Text(
                         text = stringResource(
                             R.string.gridfinder_action_set_lotw_station,
-                            claimable.joinToString(",")
+                            containingGrid
                         )
                     )
                 }

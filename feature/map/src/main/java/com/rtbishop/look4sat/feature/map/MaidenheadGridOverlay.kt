@@ -360,15 +360,12 @@ class MaidenheadGridOverlay : Overlay() {
                     val yTop = projectionToY(projection, topLatCell)
                     val yBottom = projectionToY(projection, lat)
                     if (yTop == null || yBottom == null) continue
-                    for (turn in -colRepeats..colRepeats) for (col in firstCol..lastCol) {
+                    for (col in firstCol..lastCol) {
                         val lon = col * cellLon
-                        // World-repeat copies: keep the turn offset in pixels
-                        // (colRepeats is 0 at this zoom today, but the same
-                        // alpha-stacking fix applies if it ever becomes > 0).
-                        val xLeftBase = projectionToX(projection, lon, centerLon, worldWidthPx) ?: continue
-                        val xRightBase = projectionToX(projection, lon + cellLon, centerLon, worldWidthPx) ?: continue
-                        val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                        val xRight = xRightBase + turn * worldWidthPx.toFloat()
+
+                        val xLeft = projectionToX(lon, centerLon, worldWidthPx)
+                        val xRight = projectionToX(lon + cellLon, centerLon, worldWidthPx)
+
                         if (xRight < 0f || xLeft > canvas.width) continue
                         val gridLabel = cellLabel(lat, lon, zoom)
                         if (drawWorkedFills && gridLabel in workedGrids) {
@@ -383,22 +380,15 @@ class MaidenheadGridOverlay : Overlay() {
             } else {
                 for (grid in if (drawWorkedFills) workedGrids else emptySet()) {
                     val cell = gridCellBounds(grid) ?: continue
-                    // World-repeat copies: a 360° turn shifts the cell by a
-                    // full world width in pixels. projectionToX() normalizes
-                    // longitude back into [-180,180), so WITHOUT adding the
-                    // turn*worldWidthPx offset every copy lands on the SAME
-                    // screen x and the cell gets painted 2*colRepeats+1 times
-                    // in place — alpha stacks and the green turns brighter and
-                    // more opaque. Keep the world-width offset on the x.
+
                     for (turn in -colRepeats..colRepeats) {
                         val dLon = turn * 360.0
                         if (cell.lonRight + dLon <= leftLon || cell.lonLeft + dLon >= rightLon) continue
                         val yTop = projectionToY(projection, cell.latTop) ?: continue
                         val yBottom = projectionToY(projection, cell.latBottom) ?: continue
-                        val xLeftBase = projectionToX(projection, cell.lonLeft, centerLon, worldWidthPx) ?: continue
-                        val xRightBase = projectionToX(projection, cell.lonRight, centerLon, worldWidthPx) ?: continue
-                        val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                        val xRight = xRightBase + turn * worldWidthPx.toFloat()
+                        val xLeft = projectionToX(cell.lonLeft + dLon, centerLon, worldWidthPx)
+                        val xRight = projectionToX(cell.lonRight + dLon, centerLon, worldWidthPx)
+
                         if (xRight < 0f || xLeft > canvas.width) continue
                         if (yBottom < 0f || yTop > canvas.height) continue
                         canvas.drawRect(xLeft, yTop, xRight, yBottom, workedPaint)
@@ -412,10 +402,9 @@ class MaidenheadGridOverlay : Overlay() {
                         if (cell.lonRight + dLon <= leftLon || cell.lonLeft + dLon >= rightLon) continue
                         val yTop = projectionToY(projection, cell.latTop) ?: continue
                         val yBottom = projectionToY(projection, cell.latBottom) ?: continue
-                        val xLeftBase = projectionToX(projection, cell.lonLeft, centerLon, worldWidthPx) ?: continue
-                        val xRightBase = projectionToX(projection, cell.lonRight, centerLon, worldWidthPx) ?: continue
-                        val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                        val xRight = xRightBase + turn * worldWidthPx.toFloat()
+                        val xLeft = projectionToX(cell.lonLeft + dLon, centerLon, worldWidthPx)
+                        val xRight = projectionToX(cell.lonRight + dLon, centerLon, worldWidthPx)
+
                         if (xRight < 0f || xLeft > canvas.width) continue
                         if (yBottom < 0f || yTop > canvas.height) continue
                         canvas.drawRect(xLeft, yTop, xRight, yBottom, markedPaint)
@@ -440,12 +429,11 @@ class MaidenheadGridOverlay : Overlay() {
                     if (topLatCell > 90.0) continue
                     val yTop = projectionToY(projection, topLatCell) ?: continue
                     val yBottom = projectionToY(projection, lat) ?: continue
-                    for (turn in -colRepeats..colRepeats) for (col in firstCol..lastCol) {
+                    for (col in firstCol..lastCol) {
                         val lon = col * cellLon
-                        val xLeftBase = projectionToX(projection, lon, centerLon, worldWidthPx) ?: continue
-                        val xRightBase = projectionToX(projection, lon + cellLon, centerLon, worldWidthPx) ?: continue
-                        val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                        val xRight = xRightBase + turn * worldWidthPx.toFloat()
+                        val xLeft = projectionToX(lon, centerLon, worldWidthPx)
+                        val xRight = projectionToX(lon + cellLon, centerLon, worldWidthPx)
+
                         if (xRight < 0f || xLeft > canvas.width) continue
                         val label = cellLabel(lat, lon, zoom)
                         if (label in roamedGrids && label != ownGrid) {
@@ -463,10 +451,9 @@ class MaidenheadGridOverlay : Overlay() {
                         if (cell.lonRight + dLon <= leftLon || cell.lonLeft + dLon >= rightLon) continue
                         val yTop = projectionToY(projection, cell.latTop) ?: continue
                         val yBottom = projectionToY(projection, cell.latBottom) ?: continue
-                        val xLeftBase = projectionToX(projection, cell.lonLeft, centerLon, worldWidthPx) ?: continue
-                        val xRightBase = projectionToX(projection, cell.lonRight, centerLon, worldWidthPx) ?: continue
-                        val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                        val xRight = xRightBase + turn * worldWidthPx.toFloat()
+                        val xLeft = projectionToX(cell.lonLeft + dLon, centerLon, worldWidthPx)
+                        val xRight = projectionToX(cell.lonRight + dLon, centerLon, worldWidthPx)
+
                         if (xRight < 0f || xLeft > canvas.width) continue
                         if (yBottom < 0f || yTop > canvas.height) continue
                         drawStripes(canvas, xLeft, yTop, xRight, yBottom, zoom)
@@ -479,13 +466,10 @@ class MaidenheadGridOverlay : Overlay() {
         // the boundary lines between adjacent worked squares must stay visible
         // so the grid structure remains readable (reverted 2026-09-09 — the
         // earlier skip logic removed those shared edges entirely).
-        for (turn in -colRepeats..colRepeats) for (col in firstCol..lastCol) {
+        for (col in firstCol..lastCol) {
             val lon = col * cellLon
-            // World-repeat copies: keep the turn offset in pixels, otherwise
-            // every turn normalizes to the same x and the line paints over
-            // itself 2*colRepeats+1 times (alpha stacking).
-            val xBase = projectionToX(projection, lon, centerLon, worldWidthPx) ?: continue
-            val x = xBase + turn * worldWidthPx.toFloat()
+
+            val x = projectionToX(lon, centerLon, worldWidthPx)
             for (row in firstRow..lastRow) {
                 val lat = row * cellLat
                 if (lat < -90.0 || lat >= 90.0) continue
@@ -502,14 +486,12 @@ class MaidenheadGridOverlay : Overlay() {
             if (lat <= -90.0 || lat >= 90.0) continue
             val y = projectionToY(projection, lat)
             if (y == null) continue
-            for (turn in -colRepeats..colRepeats) for (col in firstCol..lastCol) {
+            for (col in firstCol..lastCol) {
                 val lon = col * cellLon
-                // World-repeat copies: keep the turn offset in pixels (same
-                // alpha-stacking fix as the vertical lines above).
-                val xLeftBase = projectionToX(projection, lon, centerLon, worldWidthPx) ?: continue
-                val xRightBase = projectionToX(projection, lon + cellLon, centerLon, worldWidthPx) ?: continue
-                val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                val xRight = xRightBase + turn * worldWidthPx.toFloat()
+
+                val xLeft = projectionToX(lon, centerLon, worldWidthPx)
+                val xRight = projectionToX(lon + cellLon, centerLon, worldWidthPx)
+
                 if (xRight < 0f || xLeft > canvas.width) continue
                 canvas.drawLine(xLeft, y, xRight, y, linePaint)
             }
@@ -528,8 +510,8 @@ class MaidenheadGridOverlay : Overlay() {
                         if (label != ownCell && label != selectedCell) continue
                         val yTop = projectionToY(projection, lat + cellLat) ?: continue
                         val yBottom = projectionToY(projection, lat) ?: continue
-                        val xLeft = projectionToX(projection, lon, centerLon, worldWidthPx) ?: continue
-                        val xRight = projectionToX(projection, lon + cellLon, centerLon, worldWidthPx) ?: continue
+                        val xLeft = projectionToX(lon, centerLon, worldWidthPx)
+                        val xRight = projectionToX(lon + cellLon, centerLon, worldWidthPx)
                         val paint = if (label == selectedCell) selectedLinePaint else ownLinePaint
                         canvas.drawLine(xLeft, yTop, xRight, yTop, paint)
                         canvas.drawLine(xLeft, yBottom, xRight, yBottom, paint)
@@ -550,10 +532,9 @@ class MaidenheadGridOverlay : Overlay() {
                             if (cell.lonRight + dLon <= leftLon || cell.lonLeft + dLon >= rightLon) continue
                             val yTop = projectionToY(projection, cell.latTop) ?: continue
                             val yBottom = projectionToY(projection, cell.latBottom) ?: continue
-                            val xLeftBase = projectionToX(projection, cell.lonLeft, centerLon, worldWidthPx) ?: continue
-                            val xRightBase = projectionToX(projection, cell.lonRight, centerLon, worldWidthPx) ?: continue
-                            val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                            val xRight = xRightBase + turn * worldWidthPx.toFloat()
+                            val xLeft = projectionToX(cell.lonLeft + dLon, centerLon, worldWidthPx)
+                            val xRight = projectionToX(cell.lonRight + dLon, centerLon, worldWidthPx)
+
                             if (xRight < 0f || xLeft > canvas.width) continue
                             if (yBottom < 0f || yTop > canvas.height) continue
                             canvas.drawLine(xLeft, yTop, xRight, yTop, ownLinePaint)
@@ -609,14 +590,12 @@ class MaidenheadGridOverlay : Overlay() {
             val visBottom = minOf(yBottom, canvas.height.toFloat())
             if (visBottom < 0f || visTop > canvas.height) continue
             val yCenter = (visTop + visBottom) / 2f - textHalfHeight
-            for (turn in -colRepeats..colRepeats) for (col in firstCol..lastCol) {
+            for (col in firstCol..lastCol) {
                 val lon = col * cellLon
-                // World-repeat copies: keep the turn offset in pixels (same
-                // alpha-stacking fix as the lines above).
-                val xLeftBase = projectionToX(projection, lon, centerLon, worldWidthPx) ?: continue
-                val xRightBase = projectionToX(projection, lon + cellLon, centerLon, worldWidthPx) ?: continue
-                val xLeft = xLeftBase + turn * worldWidthPx.toFloat()
-                val xRight = xRightBase + turn * worldWidthPx.toFloat()
+
+                val xLeft = projectionToX(lon, centerLon, worldWidthPx)
+                val xRight = projectionToX(lon + cellLon, centerLon, worldWidthPx)
+
                 if (xRight < 0f || xLeft > canvas.width) continue
                 val label = cellLabel(lat, lon, zoom)
                 val xCenter = (xLeft + xRight) / 2f
@@ -700,20 +679,9 @@ class MaidenheadGridOverlay : Overlay() {
         canvas.restore()
     }
 
-    /** X pixel for a longitude (meridians are vertical in Web Mercator). */
-    private fun projectionToX(projection: Projection, lon: Double, centerLon: Double, worldWidthPx: Double): Float? {
-        // Do NOT use osmdroid's toPixels() here: at low zoom its wrap-around
-        // logic (getCloserPixel) mis-projects longitudes far from the view
-        // center, which makes meridians vanish while panning. Mercator X is
-        // linear in longitude, so compute it directly:
-        //   x = screenCenterX + (lon - centerLon) / 360 * worldWidthPx
-        var delta = lon - centerLon
-        while (delta > 180.0) delta -= 360.0
-        while (delta < -180.0) delta += 360.0
-        val geo = org.osmdroid.util.GeoPoint(0.0, centerLon)
-        val p = projection.toPixels(geo, null)
-        return (p.x + delta / 360.0 * worldWidthPx).toFloat()
-    }
+    /** Longitude is already unwrapped into the viewport's world copy. */
+    private fun projectionToX(lon: Double, centerLon: Double, worldWidthPx: Double): Float =
+        gridLongitudeToX(lon, centerLon, worldWidthPx, canvasWidthPx.toDouble())
 
     /** Y pixel for a latitude, or null when outside the viewport. */
     private fun projectionToY(projection: Projection, lat: Double): Float? {
@@ -806,3 +774,8 @@ class MaidenheadGridOverlay : Overlay() {
         const val MAX_GRID_ZOOM = 7.0
     }
 }
+
+/** Keep longitude and viewport centre in one continuous Mercator world. */
+internal fun gridLongitudeToX(
+    unwrappedLongitude: Double, centerLongitude: Double, worldWidthPx: Double, viewportWidthPx: Double
+): Float = (viewportWidthPx / 2.0 + (unwrappedLongitude - centerLongitude) * worldWidthPx / 360.0).toFloat()

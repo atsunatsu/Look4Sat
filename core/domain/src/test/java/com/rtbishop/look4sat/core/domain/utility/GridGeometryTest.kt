@@ -34,6 +34,12 @@ class GridGeometryTest {
     private val bearingDelta = 0.05
 
     @Test
+    fun antimeridianAliasesReturnTheSameAdjacentGrids() {
+        org.junit.Assert.assertEquals(listOf("AJ00", "RJ90"), vuccClaimableGrids(0.5, 180.0))
+        org.junit.Assert.assertEquals(vuccClaimableGrids(0.5, 180.0), vuccClaimableGrids(0.5, -180.0))
+    }
+
+    @Test
     fun `station at home square reports both boundaries and the corner`() {
         val geometry = requireNotNull(gridGeometry(22.3542, 113.6250))
         assertEquals("OL62", geometry.grid4)

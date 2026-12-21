@@ -41,7 +41,7 @@ import kotlin.math.round
  * `Engine/FeatureEngine.swift`. Golden values are pinned by GridGeometryTest.
  */
 
-/** ARRL VUCC "20 ft rule": a fix within this distance of a boundary counts as on it. */
+/** 20 ft is ARRL's maximum GPS error; used here as a nearby-boundary search radius. */
 const val VUCC_BOUNDARY_TOLERANCE_METERS = 20.0 * 0.3048
 
 /** One degree of latitude in metres; 4-character squares are 1 degree tall. */
@@ -145,8 +145,8 @@ fun gridGeometry(latitude: Double, longitude: Double): GridGeometry? {
 /**
  * The 4-character squares a station at this position may claim under ARRL VUCC
  * rules: normally one, but two when the fix is on the line between two squares
- * and four when it is on the corner where four squares meet. A fix within
- * [toleranceMeters] of a boundary is considered to be on it (the 20 ft rule).
+ * and four near a corner where four squares meet. The tolerance only finds
+ * nearby candidates. It does not establish that a station occupies them.
  */
 fun vuccClaimableGrids(
     latitude: Double,
@@ -157,16 +157,17 @@ fun vuccClaimableGrids(
     val grids = mutableSetOf(own)
 
     val latBoundary = round(latitude)
-    val lonBoundary = round((longitude + 180.0) / 2.0) * 2.0 - 180.0
+    val canonicalLon = ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    val lonBoundary = round((canonicalLon + 180.0) / 2.0) * 2.0 - 180.0
     val metersPerDegreeLon = METERS_PER_DEGREE_LATITUDE * cos(latitude * DEG_TO_RAD)
 
     val onLatitude = abs(latitude - latBoundary) * METERS_PER_DEGREE_LATITUDE <= toleranceMeters
-    val onLongitude = abs(longitude - lonBoundary) * metersPerDegreeLon <= toleranceMeters
+    val onLongitude = abs(canonicalLon - lonBoundary) * metersPerDegreeLon <= toleranceMeters
     if (!onLatitude && !onLongitude) return grids.sorted()
 
     // Step just past the boundary so the neighbour's locator is unambiguous.
     val otherLat = latBoundary - if (latitude >= latBoundary) CLAIM_NEIGHBOUR_NUDGE_DEGREES else -CLAIM_NEIGHBOUR_NUDGE_DEGREES
-    val otherLon = lonBoundary - if (longitude >= lonBoundary) CLAIM_NEIGHBOUR_NUDGE_DEGREES else -CLAIM_NEIGHBOUR_NUDGE_DEGREES
+    val otherLon = lonBoundary - if (canonicalLon >= lonBoundary) CLAIM_NEIGHBOUR_NUDGE_DEGREES else -CLAIM_NEIGHBOUR_NUDGE_DEGREES
 
     if (onLatitude) {
         positionToGrid4(otherLat, longitude)?.let(grids::add)

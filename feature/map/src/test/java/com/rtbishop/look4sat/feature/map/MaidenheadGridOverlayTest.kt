@@ -6,6 +6,17 @@ import org.junit.Test
 class MaidenheadGridOverlayTest {
 
     @Test
+    fun drawsBothWorldCopiesAtTheDateLineWithoutFoldingAnEndpoint() {
+        val world = 4096.0 // zoom 4, 256 px tiles
+        assertEquals(411.38f, gridLongitudeToX(180.0, 179.0, world, 800.0), 0.02f)
+        assertEquals(434.13f, gridLongitudeToX(182.0, 179.0, world, 800.0), 0.02f)
+        assertEquals(365.87f, gridLongitudeToX(-182.0, -179.0, world, 800.0), 0.02f)
+        assertEquals(388.62f, gridLongitudeToX(-180.0, -179.0, world, 800.0), 0.02f)
+        assertEquals(4096f, gridLongitudeToX(540.0, 179.0, world, 800.0) -
+            gridLongitudeToX(180.0, 179.0, world, 800.0), 0.02f)
+    }
+
+    @Test
     fun gridLabelsMatchMapZoomScaleFromSixPointFiveToSeven() {
         assertEquals(1f, gridLabelScale(6.0), 0.001f)
         assertEquals(1f, gridLabelScale(6.5), 0.001f)

@@ -121,6 +121,8 @@ import com.rtbishop.look4sat.core.domain.model.scopedToStations
 import com.rtbishop.look4sat.core.domain.model.stationGridSetKey
 import com.rtbishop.look4sat.core.domain.model.visibleInStationScope
 import com.rtbishop.look4sat.core.domain.predict.GeoPos
+import com.rtbishop.look4sat.core.domain.utility.positionToGrid4
+import com.rtbishop.look4sat.core.domain.utility.clipLat
 import com.rtbishop.look4sat.core.domain.predict.OrbitalObject
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPos
 import com.rtbishop.look4sat.core.domain.repository.IContainerProvider
@@ -3441,32 +3443,18 @@ private fun setGridMode(
 }
 
 /** The station's 4-char Maidenhead gridsquare, e.g. "OL62", or null without a position. */
-private fun ownGridOf(stationPosition: GeoPos?): String? {
-    val pos = stationPosition ?: return null
-    val lat = pos.latitude
-    val lon = pos.longitude
-    val fieldLat = ((lat + 90.0) / 10.0).toInt().coerceIn(0, 17)
-    val fieldLon = ((lon + 180.0) / 20.0).toInt().coerceIn(0, 17)
-    val subLat = ((lat + 90.0) % 10.0).toInt()
-    val subLon = ((lon + 180.0) % 20.0 / 2.0).toInt()
-    return "${'A' + fieldLon}${'A' + fieldLat}$subLon$subLat"
-}
+private fun ownGridOf(stationPosition: GeoPos?): String? =
+    stationPosition?.let { positionToGrid4(it.latitude, it.longitude) }
 
-/** The 4-char Maidenhead gridsquare containing the given point, or null outside the grid. */
-private fun gridOfPoint(latitude: Double, longitude: Double): String? {
-    if (latitude < -90.0 || latitude >= 90.0) return null
-    val lon = ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
-    val fieldLat = ((latitude + 90.0) / 10.0).toInt().coerceIn(0, 17)
-    val fieldLon = ((lon + 180.0) / 20.0).toInt().coerceIn(0, 17)
-    val subLat = ((latitude + 90.0) % 10.0).toInt()
-    val subLon = ((lon + 180.0) % 20.0 / 2.0).toInt()
-    return "${'A' + fieldLon}${'A' + fieldLat}$subLon$subLat"
-}
+/** The 4-char Maidenhead gridsquare containing the given point. */
+private fun gridOfPoint(latitude: Double, longitude: Double): String? =
+    positionToGrid4(latitude, longitude)
+
 
 private fun setStationPosition(stationPos: GeoPos, mapView: MapView, isLightUi: Boolean) {
     try {
         val overlay = mapView.overlays[OVERLAY_STATION]
-        val stationPoint = GeoPoint(stationPos.latitude, stationPos.longitude)
+        val stationPoint = GeoPoint(clipLat(stationPos.latitude), stationPos.longitude)
         if (overlay is Marker) {
             overlay.position = stationPoint
             // Icon tint is baked into the drawable, so re-tint after a theme change.

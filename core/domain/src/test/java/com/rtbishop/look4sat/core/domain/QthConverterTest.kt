@@ -27,12 +27,15 @@ class QthConverterTest {
     fun `Given valid QTH returns correct POS`() {
         // 8-char locator -> centre of the extended square (higher precision)
         var result = qthToPosition("io91VL39FX")
-        assert(result?.latitude == 51.5188 && result.longitude == -0.1792)
+        assert(result?.latitude == 51.4979 && result.longitude == -0.2208)
         result = qthToPosition("gf15vc")
         assert(result?.latitude == -34.8958 && result.longitude == -56.2083)
         // 4-char locator -> centre of the 2deg x 1deg square
         result = qthToPosition("JN58")
         assert(result?.latitude == 48.5 && result.longitude == 11.0)
+        val zhuhai = qthToPosition("OL62AA00")!!
+        org.junit.Assert.assertEquals(22.0021, zhuhai.latitude, 0.00001)
+        org.junit.Assert.assertEquals(112.0042, zhuhai.longitude, 0.00001)
         // lowercase input is accepted and normalised
         result = qthToPosition("ol63pd")
         assert(result?.latitude == 23.1458 && result.longitude == 113.2917)
