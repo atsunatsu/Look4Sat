@@ -236,7 +236,9 @@ class SettingsRepo(
                         bandUp = o.optString("bu"),
                         bandDown = o.optString("bd"),
                         // New award fields: absent in pre-award data -> null.
-                        dxcc = o.optInt("dx", 0).takeIf { it > 0 },
+                        dxcc = if (o.has("dxPresent")) o.optInt("dx").takeIf { o.optBoolean("dxPresent") }
+                            else o.optInt("dx", 0).takeIf { it > 0 },
+                        arrlEligible = o.optBoolean("arrl", true),
                         country = o.optString("cty").ifBlank { null },
                         cqz = o.optInt("cq", 0).takeIf { it > 0 },
                         state = o.optString("st").ifBlank { null },
@@ -291,6 +293,8 @@ class SettingsRepo(
                         .put("bu", q.bandUp)
                         .put("bd", q.bandDown)
                         .put("dx", q.dxcc ?: 0)
+                        .put("dxPresent", q.dxcc != null)
+                        .put("arrl", q.arrlEligible)
                         .put("cty", q.country ?: "")
                         .put("cq", q.cqz ?: 0)
                         .put("st", q.state ?: "")
@@ -595,12 +599,17 @@ class SettingsRepo(
 
     //region # Wavelog sync bookkeeping
     override fun getLastWavelogConfirmationSyncEpochMs(): Long =
-        preferences.getLong(keyLastWavelogConfirmationSyncEpochMs, 0L)
+        if (preferences.getBoolean(keyWavelogAwardEvidenceReady, false)) {
+            preferences.getLong(keyLastWavelogConfirmationSyncEpochMs, 0L)
+        } else 0L
 
     override fun setLastWavelogConfirmationSyncEpochMs(value: Long) {
         preferences.edit { putLong(keyLastWavelogConfirmationSyncEpochMs, value) }
     }
 
+    // Old award caches cannot distinguish eQSL from LoTW/paper or recover gridless data.
+    // Rebuild them at the next requested Wavelog sync, then resume incremental updates.
+    private val keyWavelogAwardEvidenceReady = "wavelogAwardEvidenceV2"
     private val keyWavelogStations = "wavelogStations"
     private val keyWavelogSyncCursors = "wavelogSyncCursors"
     private val keyWavelogSyncUrl = "wavelogSyncUrl"
@@ -673,10 +682,15 @@ class SettingsRepo(
         preferences.edit { putLong(keyLastWavelogSyncEpochMs, value) }
 
     override fun getLastWavelogFullSyncEpochMs(): Long =
-        preferences.getLong(keyLastWavelogFullSyncEpochMs, 0L)
+        if (preferences.getBoolean(keyWavelogAwardEvidenceReady, false)) {
+            preferences.getLong(keyLastWavelogFullSyncEpochMs, 0L)
+        } else 0L
 
     override fun setLastWavelogFullSyncEpochMs(value: Long) =
-        preferences.edit { putLong(keyLastWavelogFullSyncEpochMs, value) }
+        preferences.edit {
+            putLong(keyLastWavelogFullSyncEpochMs, value)
+            putBoolean(keyWavelogAwardEvidenceReady, value > 0L)
+        }
     //endregion
 
     //region # Transceivers settings

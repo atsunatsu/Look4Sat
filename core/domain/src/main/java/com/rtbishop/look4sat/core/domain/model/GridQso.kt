@@ -100,7 +100,9 @@ data class GridQso(
     /** LoTW ADIF FREQ (transmit/uplink), expressed in Hz when available. */
     val txFrequencyHz: Long? = null,
     /** LoTW ADIF FREQ_RX (receive/downlink), expressed in Hz when available. */
-    val rxFrequencyHz: Long? = null
+    val rxFrequencyHz: Long? = null,
+    /** LoTW or paper QSL; eQSL-only contacts remain history, not ARRL award confirmations. */
+    val arrlEligible: Boolean = true
 ) {
     /** Short uplink/downlink band label ("U/V", "V/A"), or "" when unknown. */
     val bandLabel: String

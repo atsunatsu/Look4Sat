@@ -722,4 +722,9 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="prefs_satellite_backup_title">Automatic backup orbit sources</string>
     <string name="prefs_transceiver_backup_title">Automatic backup transceiver sources</string>
     <string name="prefs_backup_standby">Standby</string>
+    <string name="award_map_history">Map history, not official award credit.</string>
+    <string name="award_map_vucc_distance">Satellite VUCC: all operating sites must be within 200 km of one another.</string>
+    <string name="award_map_was_distance">Satellite WAS: all operating sites must be within 50 miles (80 km) of one another.</string>
+    <string name="award_map_waz_levels">Satellite WAZ: %1$d zones for the first certificate; %2$d for the highest endorsement.</string>
+    <string name="award_map_dxcc_coverage">DXCC: %1$d confirmed entities have no boundary in the map data.</string>
 </resources>

@@ -153,7 +153,7 @@ suspend fun applyLoTWGridResult(
     // become a worked VUCC square. An incremental grid correction can also
     // move a record between a real grid and this internal bucket.
     val mergedGrids = if (mode == LoTWSyncMode.Incremental) {
-        ((existingGrids - existingQsos.keys) + mergedQsos.keys + result.grids) - GRIDLESS_QSO_BUCKET
+        ((existingGrids - existingQsos.keys) + mergedQsos.filterValues { rows -> rows.any { it.arrlEligible } }.keys + result.grids) - GRIDLESS_QSO_BUCKET
     } else result.grids - GRIDLESS_QSO_BUCKET
     val mergedRoamed = if (mode == LoTWSyncMode.Incremental) {
         val previouslyDetailed = existingQsos.values.asSequence().flatten()
