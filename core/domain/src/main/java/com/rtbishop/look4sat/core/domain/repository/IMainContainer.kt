@@ -18,6 +18,7 @@
 package com.rtbishop.look4sat.core.domain.repository
 import com.rtbishop.look4sat.core.domain.logbook.IQsoRepository
 import com.rtbishop.look4sat.core.domain.model.SatRadio
+import com.rtbishop.look4sat.core.domain.predict.HorizonWindow
 import com.rtbishop.look4sat.core.domain.usecase.IAddToCalendar
 import com.rtbishop.look4sat.core.domain.usecase.IAudioCapture
 import com.rtbishop.look4sat.core.domain.usecase.ISaveImage
@@ -71,7 +72,11 @@ data class MutualPassData(
     val stationBLongitude: Double? = null,
     /** Match search's station-A viewpoint, which may differ from the app location. */
     val stationALatitude: Double? = null,
-    val stationALongitude: Double? = null
+    val stationALongitude: Double? = null,
+    val stationAAltitude: Double = 0.0,
+    val stationBAltitude: Double = 0.0,
+    val stationAWindow: HorizonWindow? = null,
+    val stationBWindow: HorizonWindow? = null
 )
 
 /** Minimal track sample for cross-module sharing (angles in degrees). */

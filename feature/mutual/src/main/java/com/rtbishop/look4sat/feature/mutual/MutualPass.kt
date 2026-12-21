@@ -17,6 +17,11 @@
  */
 package com.rtbishop.look4sat.feature.mutual
 
+import com.rtbishop.look4sat.core.domain.predict.GeoPos
+import com.rtbishop.look4sat.core.domain.predict.HorizonIntersection
+import com.rtbishop.look4sat.core.domain.repository.MutualPassData
+import com.rtbishop.look4sat.core.domain.repository.TrackSampleData
+
 /**
  * A mutual pass where a satellite is visible from two stations simultaneously.
  *
@@ -37,7 +42,32 @@ data class MutualPass(
     val maxElevationA: Double,
     val maxElevationB: Double,
     val elevationSamples: List<Pair<Long, Pair<Double, Double>>>,
-    val trackSamples: List<TrackSample> = emptyList()
+    val trackSamples: List<TrackSample> = emptyList(),
+    val stationA: GeoPos? = null,
+    val stationB: GeoPos? = null,
+    val stationBGrid: String = "",
+    val horizons: HorizonIntersection? = null
+)
+
+internal fun MutualPass.toRadarData(labelA: String, labelB: String): MutualPassData = MutualPassData(
+    samples = elevationSamples,
+    trackSamples = trackSamples.map {
+        TrackSampleData(it.time, it.azimuthA, it.elevationA, it.azimuthB, it.elevationB)
+    },
+    startTime = startTime,
+    endTime = endTime,
+    maxElev = maxOf(maxElevationA, maxElevationB, 10.0),
+    labelA = labelA,
+    labelB = labelB,
+    stationBGrid = stationBGrid,
+    stationBLatitude = stationB?.latitude,
+    stationBLongitude = stationB?.longitude,
+    stationBAltitude = stationB?.altitude ?: 0.0,
+    stationALatitude = stationA?.latitude,
+    stationALongitude = stationA?.longitude,
+    stationAAltitude = stationA?.altitude ?: 0.0,
+    stationAWindow = horizons?.stationA,
+    stationBWindow = horizons?.stationB
 )
 
 /**

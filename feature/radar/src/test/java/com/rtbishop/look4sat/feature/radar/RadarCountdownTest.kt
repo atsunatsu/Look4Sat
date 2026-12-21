@@ -1,5 +1,6 @@
 package com.rtbishop.look4sat.feature.radar
 
+import com.rtbishop.look4sat.core.domain.predict.HorizonWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,13 +36,23 @@ class RadarCountdownTest {
         // and timer must still agree that our pass is in progress at 500 s.
         val mutualStart = 240_000L
         val mutualEnd = 480_000L
-        val (localAos, localLos) = expandMatchedRadarLocalVisibilityWindow(
-            mutualStart, mutualEnd
-        ) { it >= 120_000L && it < 660_000L }
-        val timer = radarCountdown(false, localAos, localLos, 500_000L)
+        val local = HorizonWindow(120_000L, 660_000L, true, true)
+        val window = matchedRadarHorizon(local, mutualStart, mutualEnd)
+        val timer = radarCountdown(false, window.start, window.end, 500_000L, window.hasRise, window.hasSet)
         assertEquals(RadarPassPhase.IN_PROGRESS, timer.phase)
-        assertTrue(localAos < mutualStart)
-        assertTrue(localLos > mutualEnd)
+        assertEquals("00:02:40", timer.time)
+    }
+
+    @Test
+    fun partialWindowsDoNotClaimAnUnconfirmedBoundary() {
+        val aos = 120_000L
+        val los = 660_000L
+        val beforeSearchStart = radarCountdown(false, aos, los, aos - 1, hasAos = false, hasLos = true)
+        assertEquals(RadarPassPhase.IN_PROGRESS, beforeSearchStart.phase)
+        assertFalse(beforeSearchStart.isAos)
+        val afterSearchEnd = radarCountdown(false, aos, los, los + 1, hasAos = true, hasLos = false)
+        assertFalse(afterSearchEnd.isEnded)
+        assertEquals("—", afterSearchEnd.time)
     }
 
     @Test
@@ -50,6 +61,6 @@ class RadarCountdownTest {
         assertEquals(RadarPassPhase.DEEP_SPACE, timer.phase)
         assertFalse(timer.isAos)
         assertFalse(timer.isEnded)
-        assertEquals("00:00:00", timer.time)
+        assertEquals("—", timer.time)
     }
 }

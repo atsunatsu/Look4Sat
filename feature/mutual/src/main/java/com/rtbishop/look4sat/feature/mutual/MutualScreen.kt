@@ -70,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rtbishop.look4sat.core.domain.repository.MutualPassData
-import com.rtbishop.look4sat.core.domain.repository.TrackSampleData
 import com.rtbishop.look4sat.core.presentation.GridTargetChip
 import com.rtbishop.look4sat.core.presentation.R
 import com.rtbishop.look4sat.core.presentation.ScreenColumn
@@ -417,27 +416,9 @@ private fun MutualContent(
         ) { _, entry ->
             val index = entry.first
             val pass = entry.second
-            val mutualData = MutualPassData(
-                samples = pass.elevationSamples,
-                trackSamples = pass.trackSamples.map {
-                    TrackSampleData(
-                        time = it.time,
-                        azimuthA = it.azimuthA,
-                        elevationA = it.elevationA,
-                        azimuthB = it.azimuthB,
-                        elevationB = it.elevationB
-                    )
-                },
-                startTime = pass.startTime,
-                endTime = pass.endTime,
-                maxElev = maxOf(pass.maxElevationA, pass.maxElevationB, 10.0),
+            val mutualData = pass.toRadarData(
                 labelA = stringResource(R.string.mutual_label_you),
-                labelB = stringResource(R.string.mutual_label_opposite),
-                stationBGrid = state.stationBGrid.trim().uppercase(),
-                stationBLatitude = state.stationBLat.toDoubleOrNull(),
-                stationBLongitude = state.stationBLon.toDoubleOrNull(),
-                stationALatitude = state.stationALat.toDoubleOrNull(),
-                stationALongitude = state.stationALon.toDoubleOrNull()
+                labelB = stringResource(R.string.mutual_label_opposite)
             )
             SwipeableItem(
                 onSwipeRight = { onFocusCatNum(pass.catNum) },

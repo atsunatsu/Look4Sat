@@ -346,7 +346,8 @@ private fun RadarScreen(
     val upcomingPass = uiState.currentPass ?: getDefaultPass()
     // 日程功能: 把当前过境写入系统日历(原仓库的 addToCalendar, ic_calendar 按钮)
     val addToCalendar: () -> Unit = {
-        uiState.currentPass?.let { onAction(RadarAction.AddToCalendar(it.name, it.aosTime, it.losTime)) }
+        uiState.currentPass?.takeIf { it.hasAos && it.hasLos }
+            ?.let { onAction(RadarAction.AddToCalendar(it.name, it.aosTime, it.losTime)) }
     }
     val openPassMap: () -> Unit = {
         val pass = uiState.currentPass
