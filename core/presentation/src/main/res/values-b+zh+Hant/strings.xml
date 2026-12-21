@@ -149,6 +149,11 @@
     <string name="map_satellite_mode">衛星模式</string>
     <string name="map_first_call_mode">呼號顯示</string>
     <string name="map_time_reset">重置</string>
+    <string name="award_map_history">地圖統計不等於正式獎狀積分。</string>
+    <string name="award_map_vucc_distance">衛星 VUCC：申報所用的任意兩處操作地點相距不得超過 200 公里。</string>
+    <string name="award_map_was_distance">衛星 WAS：申報所用的任意兩處操作地點相距不得超過 50 英里（80 公里）。</string>
+    <string name="award_map_waz_levels">衛星 WAZ：%1$d 區可申請初獎，%2$d 區為最高等級。</string>
+    <string name="award_map_dxcc_coverage">DXCC：%1$d 個已確認實體沒有地圖邊界。</string>
     <string name="map_azimuth">方位角：%.1f°</string>
     <string name="map_elevation">仰角：%.1f°</string>
     <string name="map_elevation_circles">仰角圓</string>
