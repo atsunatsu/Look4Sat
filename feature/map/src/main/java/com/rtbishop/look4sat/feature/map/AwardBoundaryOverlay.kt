@@ -300,7 +300,7 @@ class AwardBoundaryOverlay : Overlay() {
             var pathHasPoints = false
             val dxccOutline = dxccOutlines[region.code]
             if (dxccOutline != null) {
-                pathHasPoints = traceDxccOutline(path, dxccOutline, projection, centerLon, halfSpanDeg, worldWidthPx)
+                traceDxccOutline(path, dxccOutline, projection, centerLon, halfSpanDeg, worldWidthPx)
             } else for (ring in region.rings) {
                 // Split each ring into consecutive segments at the antimeridian
                 // (±180°) and draw each as its own sub-path. Naively normalizing
@@ -334,7 +334,9 @@ class AwardBoundaryOverlay : Overlay() {
                     }
                 }
             }
-            if (!pathHasPoints && !tiny) continue
+            // A DXCC viewport can sit wholly inside a worked entity while all
+            // of its outline segments are off-screen. It still needs its fill.
+            if (!pathHasPoints && !tiny && dxccOutline == null) continue
 
             fillPath?.let {
                 canvas.drawPath(it, if (worked) workedPaint else pendingPaint)
@@ -392,12 +394,11 @@ class AwardBoundaryOverlay : Overlay() {
         centerLon: Double,
         halfSpanDeg: Double,
         worldWidthPx: Double
-    ): Boolean {
-        val centerX = projectionToX(projection, centerLon, centerLon, worldWidthPx) ?: return false
+    ) {
+        val centerX = projectionToX(projection, centerLon, centerLon, worldWidthPx) ?: return
         val pxPerDegree = worldWidthPx / 360.0
         // Include neighboring wrapped copies whenever an edge intersects this viewport.
         val halfSpan = halfSpanDeg + LINE_WIDTH_SELECTED / pxPerDegree
-        var any = false
         var lastX = Float.NaN
         var lastY = Float.NaN
         for ((a, b) in edges) {
@@ -413,10 +414,8 @@ class AwardBoundaryOverlay : Overlay() {
                 path.lineTo(x2, y2)
                 lastX = x2
                 lastY = y2
-                any = true
             }
         }
-        return any
     }
 
     /**
