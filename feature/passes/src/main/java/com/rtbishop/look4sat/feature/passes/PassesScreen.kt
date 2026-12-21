@@ -385,7 +385,7 @@ private fun PassItem(
                     horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (pass.isDeepSpace) {
+                    if (pass.isContinuous) {
                         Text(
                             text = stringResource(R.string.pass_deep_space),
                             fontSize = 15.sp,
@@ -425,17 +425,17 @@ private fun PassItem(
             ) {
                 val defaultTime = "   - - : - -   "
                 Text(
-                    text = if (pass.isDeepSpace) defaultTime else aosTimeStr,
+                    text = if (!pass.hasAos) defaultTime else aosTimeStr,
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 LinearProgressIndicator(
-                    progress = { if (pass.isDeepSpace) 100f else pass.progress },
+                    progress = { if (pass.isContinuous) 100f else pass.progress },
                     drawStopIndicator = {},
                     modifier = Modifier.fillMaxWidth(0.75f)
                 )
                 Text(
-                    text = if (pass.isDeepSpace) defaultTime else losTimeStr,
+                    text = if (!pass.hasLos) defaultTime else losTimeStr,
                     fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )

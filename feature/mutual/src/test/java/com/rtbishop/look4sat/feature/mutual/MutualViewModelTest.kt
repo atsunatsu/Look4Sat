@@ -181,6 +181,39 @@ class MutualViewModelTest {
         assertTrue(vm.uiState.value.stationBGrid.length == 6)
     }
 
+    @Test
+    fun `short Zhuhai Sapporo geometric overlap survives coarse station searches`() = runTest(mainDispatcherRule.dispatcher.scheduler) {
+        fun utc(value: String) = java.time.Instant.parse(value).toEpochMilli()
+        val start = utc("2024-03-11T13:20:00Z")
+        val vm = createVm(satellites = listOf(TestOrbits.ISS), position = GeoPos(22.27, 113.57), nowMillis = { start })
+        vm.onStationBLat("43.06")
+        vm.onStationBLon("141.35")
+        vm.onStationAMinElev(0.0)
+        vm.onStationBMinElev(0.0)
+        vm.onHoursAhead(1)
+        queryAndSettle(vm)
+        val pass = vm.uiState.value.mutualPasses.single()
+        assertTrue(pass.startTime in utc("2024-03-11T13:23:02Z")..utc("2024-03-11T13:23:04Z"))
+        assertTrue(pass.endTime in utc("2024-03-11T13:23:17Z")..utc("2024-03-11T13:23:19Z"))
+    }
+
+    @Test
+    fun `Zhuhai Tokyo qualify by individual peaks within the geometric window`() = runTest(mainDispatcherRule.dispatcher.scheduler) {
+        fun utc(value: String) = java.time.Instant.parse(value).toEpochMilli()
+        val start = utc("2024-03-09T11:35:00Z")
+        val vm = createVm(satellites = listOf(TestOrbits.ISS), position = GeoPos(22.27, 113.57), nowMillis = { start })
+        vm.onStationBLat("35.68")
+        vm.onStationBLon("139.69")
+        vm.onStationAMinElev(10.0)
+        vm.onStationBMinElev(10.0)
+        vm.onHoursAhead(1)
+        queryAndSettle(vm)
+        val pass = vm.uiState.value.mutualPasses.single()
+        assertTrue(pass.maxElevationA > 10.0 && pass.maxElevationB > 10.0)
+        assertTrue(pass.elevationSamples.all { (_, both) -> minOf(both.first, both.second) < 10.0 })
+        assertTrue(pass.startTime in utc("2024-03-09T11:43:44Z")..utc("2024-03-09T11:43:46Z"))
+    }
+
     // ------------------------------------------------------ query: errors
 
     @Test

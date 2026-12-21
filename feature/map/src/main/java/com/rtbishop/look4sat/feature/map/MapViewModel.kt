@@ -700,7 +700,7 @@ class MapViewModel(
         allPasses.find { pass -> pass.catNum == sat.data.catnum && pass.progress < 1 }
             ?.let { satPass ->
                 orbitalPass = satPass
-                if (!satPass.isDeepSpace) {
+                if (!satPass.isContinuous) {
                     when {
                         date.time < satPass.aosTime -> {
                             // Pass hasn't started yet — count down to AOS

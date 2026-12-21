@@ -113,6 +113,13 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
         val a = (XKE / dsv.xn).pow(TWO_THIRDS) * tempa * tempa
         dsv.em -= tempe
         deep.dpper()
+        // A negative perturbed inclination is equivalent to flipping the node
+        // by π. Do not flip the mean inclination before lunar/solar periodics.
+        if (dsv.xinc < 0.0) {
+            dsv.xinc = -dsv.xinc
+            dsv.xnode += PI
+            dsv.omgadf -= PI
+        }
         val xl = dsv.xll + dsv.omgadf + dsv.xnode
         val beta = sqrt(1.0 - dsv.em * dsv.em)
         dsv.xn = XKE / a.pow(1.5)
@@ -223,7 +230,6 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
         private var zmos = 0.0
 
         // Many fields below cannot be final because they are iteratively refined
-        private var savtsn = 0.0
         private var ee2 = 0.0
         private var e3 = 0.0
         private var xi2 = 0.0
@@ -468,10 +474,8 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
             resonance = false
             synchronous = false
             if (!(xnq < 0.0052359877 && xnq > 0.0034906585)) {
-                if (xnq !in 0.00826..0.00924)
-                    if (eq < 0.5)
-                    // calculateResonance
-                        resonance = true
+                // Half-day (Molniya) resonance, per Vallado dsinit.
+                resonance = xnq in 0.00826..0.00924 && eq >= 0.5
                 eoc = eq * dsv.eosq
                 g201 = -0.306 - (eq - 0.64) * 0.440
                 if (eq <= 0.65) {
@@ -574,42 +578,42 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
 
         // Entrance for lunar-solar periodics
         fun dpper() {
-            sinis = sin(dsv.xinc)
-            cosis = cos(dsv.xinc)
-            if (abs(savtsn - dsv.t) >= 30) {
-                savtsn = dsv.t
-                zm = zmos + zNs * dsv.t
-                zf = zm + 2 * zEs * sin(zm)
-                sinzf = sin(zf)
-                f2 = 0.5 * sinzf * sinzf - 0.25
-                f3 = -0.5 * sinzf * cos(zf)
-                ses = se2 * f2 + se3 * f3
-                sis = si2 * f2 + si3 * f3
-                sls = sl2 * f2 + sl3 * f3 + sl4 * sinzf
-                sghs = sgh2 * f2 + sgh3 * f3 + sgh4 * sinzf
-                shs = sh2 * f2 + sh3 * f3
-                zm = zmol + zNl * dsv.t
-                zf = zm + 2 * zEl * sin(zm)
-                sinzf = sin(zf)
-                f2 = 0.5 * sinzf * sinzf - 0.25
-                f3 = -0.5 * sinzf * cos(zf)
-                sel = ee2 * f2 + e3 * f3
-                sil = xi2 * f2 + xi3 * f3
-                sll = xl2 * f2 + xl3 * f3 + xl4 * sinzf
-                sghl = xgh2 * f2 + xgh3 * f3 + xgh4 * sinzf
-                sh1 = xh2 * f2 + xh3 * f3
-                pe = ses + sel
-                pinc = sis + sil
-                pl = sls + sll
-            }
+            // These periodic terms are time-dependent. Reusing them for different
+            // timestamps makes the same result depend on prediction call order.
+            zm = zmos + zNs * dsv.t
+            zf = zm + 2 * zEs * sin(zm)
+            sinzf = sin(zf)
+            f2 = 0.5 * sinzf * sinzf - 0.25
+            f3 = -0.5 * sinzf * cos(zf)
+            ses = se2 * f2 + se3 * f3
+            sis = si2 * f2 + si3 * f3
+            sls = sl2 * f2 + sl3 * f3 + sl4 * sinzf
+            sghs = sgh2 * f2 + sgh3 * f3 + sgh4 * sinzf
+            shs = sh2 * f2 + sh3 * f3
+            zm = zmol + zNl * dsv.t
+            zf = zm + 2 * zEl * sin(zm)
+            sinzf = sin(zf)
+            f2 = 0.5 * sinzf * sinzf - 0.25
+            f3 = -0.5 * sinzf * cos(zf)
+            sel = ee2 * f2 + e3 * f3
+            sil = xi2 * f2 + xi3 * f3
+            sll = xl2 * f2 + xl3 * f3 + xl4 * sinzf
+            sghl = xgh2 * f2 + xgh3 * f3 + xgh4 * sinzf
+            sh1 = xh2 * f2 + xh3 * f3
+            pe = ses + sel
+            pinc = sis + sil
+            pl = sls + sll
             pgh = sghs + sghl
             ph = shs + sh1
             dsv.xinc += pinc
+            // The direct/Lyddane branch and its geometry use perturbed inclination.
+            sinis = sin(dsv.xinc)
+            cosis = cos(dsv.xinc)
             dsv.em += pe
-            if (xqncl >= 0.2) {
+            if (dsv.xinc >= 0.2) {
                 /* Apply periodics directly */
-                ph /= dsv.sinio
-                pgh -= dsv.cosio * ph
+                ph /= sinis
+                pgh -= cosis * ph
                 dsv.omgadf += pgh
                 dsv.xnode += ph
                 dsv.xll += pl
@@ -631,11 +635,6 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
             dsv.xnode += ssh * dsv.t
             dsv.em = params.eccn + sse * dsv.t
             dsv.xinc = params.xincl + ssi * dsv.t
-            if (dsv.xinc < 0) {
-                dsv.xinc = -dsv.xinc
-                dsv.xnode += PI
-                dsv.omgadf -= PI
-            }
             if (!resonance) return
             do processEpochRestartLoop() while (doLoop && epochRestart)
             dsv.xn = xni + xndot * ft + xnddt * ft * ft * 0.5
@@ -645,7 +644,6 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
         }
 
         private fun doSolarTerms() {
-            savtsn = 1E20
             zcosg = 1.945905E-1
             zsing = zSings
             zcosi = 9.1744867E-1
@@ -662,15 +660,16 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
             sse += se
             ssi += si
             ssl += sl
-            ssg = ssg + sgh - dsv.cosio / dsv.sinio * sh
-            ssh += sh / dsv.sinio
+            val lunarNodeRate = if (dsv.sinio != 0.0) sh / dsv.sinio else 0.0
+            ssg += sgh - dsv.cosio * lunarNodeRate
+            ssh += lunarNodeRate
         }
 
         private fun calculateLunarTerms() {
             sse = se
             ssi = si
             ssl = sl
-            ssh = sh / dsv.sinio
+            ssh = if (dsv.sinio != 0.0) sh / dsv.sinio else 0.0
             ssg = sgh - dsv.cosio * ssh
             se2 = ee2
             si2 = xi2
@@ -759,7 +758,7 @@ class DeepSpaceObject(data: OrbitalData) : OrbitalObject(data) {
         }
 
         private fun processEpochRestartLoop() {
-            if (atime == 0.0 || dsv.t >= 0 && atime < 0 || dsv.t < 0 && atime >= 0) {
+            if (atime == 0.0 || dsv.t * atime <= 0.0 || abs(dsv.t) < abs(atime)) {
                 calculateDelta()
                 atime = 0.0
                 xni = xnq

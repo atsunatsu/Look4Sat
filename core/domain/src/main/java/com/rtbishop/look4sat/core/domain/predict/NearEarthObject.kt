@@ -91,7 +91,7 @@ class NearEarthObject(data: OrbitalData) : OrbitalObject(data) {
         c1 = bstar * c2
         sinio = sin(data.xincl)
         val a3ovk2 = -J3_HARMONIC / CK2
-        val c3 = coef * tsi * a3ovk2 * xnodp * sinio / eo
+        val c3 = if (eo > 1e-4) coef * tsi * a3ovk2 * xnodp * sinio / eo else 0.0
         x1mth2 = 1.0 - theta2
         val omegao = data.omegao
         c4 = 2 * xnodp * coef1 * aodp * betao2 * (eta * (2.0 + 0.5 * etasq) + eo * (0.5 + 2 * etasq)
@@ -112,7 +112,7 @@ class NearEarthObject(data: OrbitalData) : OrbitalObject(data) {
         xnodot =
             xhdot1 + (0.5 * temp2 * (4.0 - 19.0 * theta2) + 2.0 * temp3 * (3.0 - 7.0 * theta2)) * cosio
         omgcof = bstar * c3 * cos(omegao)
-        xmcof = -TWO_THIRDS * coef * bstar / eeta
+        xmcof = if (eo > 1e-4) -TWO_THIRDS * coef * bstar / eeta else 0.0
         xnodcf = 3.5 * betao2 * xhdot1 * c1
         t2cof = 1.5 * c1
         xlcof = 0.125 * a3ovk2 * sinio * (3.0 + 5 * cosio) / (1.0 + cosio)

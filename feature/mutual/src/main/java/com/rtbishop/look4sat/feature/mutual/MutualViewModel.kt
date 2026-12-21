@@ -23,6 +23,8 @@ import androidx.lifecycle.viewModelScope
 import com.rtbishop.look4sat.core.domain.predict.GeoPos
 import com.rtbishop.look4sat.core.domain.predict.OrbitalObject
 import com.rtbishop.look4sat.core.domain.predict.OrbitalPass
+import com.rtbishop.look4sat.core.domain.predict.findHorizonWindows
+import com.rtbishop.look4sat.core.domain.predict.intersectHorizonWindows
 import com.rtbishop.look4sat.core.domain.repository.IMainContainer
 import com.rtbishop.look4sat.core.domain.repository.ISatelliteRepo
 import com.rtbishop.look4sat.core.domain.repository.ISettingsRepo
@@ -513,29 +515,19 @@ class MutualViewModel(
         minElevADeg: Double, minElevBDeg: Double,
         time: Long, endTime: Long, sampleInterval: Long
     ): List<MutualPass> {
-        val results = mutableListOf<MutualPass>()
-        for (sat in satellites) {
-            if (sat.data.meanmo < 1e-8) continue
-            var searchStart = time
-            while (true) {
-                val t = findNextMutualPass(sat, posA, posB, searchStart, endTime)
-                if (t == null) break
-                val (aos, los) = t
-
-                val refinedAos = refineEdge(sat, posA, posB, aos, 1_000L, true)
-                val refinedLos = refineEdge(sat, posA, posB, los, 1_000L, false)
-                if (refinedAos == null || refinedLos == null || refinedLos <= refinedAos) {
-                    searchStart = los + 120_000L
-                    continue
+        return buildList {
+            for (sat in satellites) {
+                val stationA = sat.findHorizonWindows(posA, time, endTime)
+                if (stationA.isEmpty()) continue
+                val stationB = sat.findHorizonWindows(posB, time, endTime)
+                val intersections = intersectHorizonWindows(stationA, stationB, time, endTime)
+                for (window in intersections) {
+                    val mutualPass = sampleMutualPass(sat, posA, posB, window.start, window.end,
+                        minElevADeg, minElevBDeg, sampleInterval)
+                    if (mutualPass != null) add(mutualPass)
                 }
-
-                val mutualPass = sampleMutualPass(sat, posA, posB, refinedAos, refinedLos,
-                    minElevADeg, minElevBDeg, sampleInterval)
-                if (mutualPass != null) results.add(mutualPass)
-                searchStart = refinedLos + 120_000L
             }
         }
-        return results
     }
 
     /** Sample elevation/azimuth data for one mutual pass window. */
@@ -591,63 +583,8 @@ class MutualViewModel(
         return null
     }
 
-    /** Refine both AOS and LOS to the nearest above-horizon second. */
-    private fun refineEdge(
-        sat: OrbitalObject, posA: GeoPos, posB: GeoPos,
-        approxTime: Long, step: Long, goingUp: Boolean
-    ): Long? = refineMutualHorizonEdge(approxTime, step, goingUp) { time ->
-        elevationDeg(sat, posA, time) > 0.0 && elevationDeg(sat, posB, time) > 0.0
-    }
-
-    private fun elevationDeg(sat: OrbitalObject, pos: GeoPos, time: Long): Double {
-        return sat.getElevation(pos, time) * 180.0 / PI
-    }
-
-    private fun findNextMutualPass(
-        sat: OrbitalObject,
-        posA: GeoPos, posB: GeoPos,
-        startTime: Long, endTime: Long
-    ): Pair<Long, Long>? {
-        var t = startTime
-        val step = 60_000L
-
-        // If the search begins during a mutual pass, return that active window too.
-        // Its AOS may predate the query start, so look back far enough to recover it.
-        while (t < endTime) {
-            val elevA = elevationDeg(sat, posA, t)
-            val elevB = elevationDeg(sat, posB, t)
-
-            if (elevA > 0.0 && elevB > 0.0) {
-                var aos = t
-                var rew = t
-                while (rew > startTime - 30 * 60_000L) {
-                    val eA = elevationDeg(sat, posA, rew)
-                    val eB = elevationDeg(sat, posB, rew)
-                    if (eA <= 0.0 || eB <= 0.0) {
-                        aos = rew + step
-                        break
-                    }
-                    rew -= step
-                }
-
-                var los = t
-                var fwd = t
-                while (fwd < endTime + 600_000L) {
-                    val eA = elevationDeg(sat, posA, fwd)
-                    val eB = elevationDeg(sat, posB, fwd)
-                    if (eA <= 0.0 || eB <= 0.0) {
-                        los = fwd
-                        break
-                    }
-                    fwd += step
-                }
-
-                if (los > aos) return Pair(aos, los)
-            }
-            t += step
-        }
-        return null
-    }
+    private fun elevationDeg(sat: OrbitalObject, pos: GeoPos, time: Long): Double =
+        sat.getElevation(pos, time) * 180.0 / PI
 
     fun clearError() = _uiState.update { it.copy(errorMessage = null) }
 
