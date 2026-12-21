@@ -45,8 +45,8 @@ fun qthToPosition(locator: String): GeoPos? {
             val lonExt = (trimmedQth[6].code - 48) * 30.0 / 3600.0
             val latExt = (trimmedQth[7].code - 48) * 15.0 / 3600.0
             if (lonExt < 0.0 || lonExt > 270.0 / 3600.0 || latExt < 0.0 || latExt > 135.0 / 3600.0) return null
-            longitude += lonExt + 15.0 / 3600.0
-            latitude += latExt + 7.5 / 3600.0
+            longitude = lonFirst + lonSecond + lonSub + lonExt + 15.0 / 3600.0
+            latitude = latFirst + latSecond + latSub + latExt + 7.5 / 3600.0
         }
     }
     return GeoPos((latitude - 90.0).round(4), (longitude - 180.0).round(4))

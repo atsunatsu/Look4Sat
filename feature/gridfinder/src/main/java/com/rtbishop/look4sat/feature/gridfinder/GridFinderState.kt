@@ -23,22 +23,20 @@ import com.rtbishop.look4sat.core.domain.utility.GridFixStatus
 import com.rtbishop.look4sat.core.domain.utility.GridGeometry
 
 /**
- * How many consecutive precise fixes are required before a grid-line / corner
- * claim is presented as confirmed. A single fix is not trustworthy enough to
- * tell a walker that they are standing on a 6 m boundary.
+ * The number of consecutive fixes required for the precision indicator.
+ * This never establishes physical occupation of any grid.
  */
 const val PRECISE_FIXES_REQUIRED = 3
 
-/** A fix must be at least this good before its grid line/corner claim counts. */
-const val VUCC_FIX_ACCURACY_LIMIT_METERS = 6.1f
+/** ARRL maximum acceptable GPS error; not a permitted offset from a boundary. */
+const val VUCC_FIX_ACCURACY_LIMIT_METERS = 6.096f
 
 /** Outcome of pushing one fix through the 20 ft precision gate. */
 data class FixGateResult(val streak: Int, val isConfirmed: Boolean)
 
 /**
- * Counts consecutive fixes that are both good to the 20 ft rule and inside a
- * grid-square boundary. Any one bad fix resets the counter, so a claim is only
- * confirmed once the walker has held it for several readings.
+ * Counts consecutive fixes with the required GPS precision, independent of
+ * where the station and its equipment are actually set up.
  */
 fun nextFixGate(previousStreak: Int, fix: LocationFix): FixGateResult {
     val streak = if (fix.isPreciseEnough(VUCC_FIX_ACCURACY_LIMIT_METERS)) {
@@ -50,8 +48,8 @@ fun nextFixGate(previousStreak: Int, fix: LocationFix): FixGateResult {
 }
 
 /**
- * Grid Finder screen state. [status] and [claimableGrids] are always derived
- * from the latest fix's distance to the boundary; [isStandingConfirmed] says
+ * Grid Finder screen state. [status] and [nearbyGrids] are always derived
+ * from the latest fix's distance to the boundary; [isPrecisionStable] says
  * whether that reading is backed by [PRECISE_FIXES_REQUIRED] consecutive fixes
  * that are themselves good to the 20 ft rule.
  */
@@ -61,10 +59,10 @@ data class GridFinderState(
     val providerReady: Boolean = true,
     val fix: LocationFix? = null,
     val geometry: GridGeometry? = null,
-    val claimableGrids: List<String> = emptyList(),
+    val nearbyGrids: List<String> = emptyList(),
     val status: GridFixStatus? = null,
     val preciseFixesInARow: Int = 0,
-    val isStandingConfirmed: Boolean = false,
+    val isPrecisionStable: Boolean = false,
     val headingDegrees: Float? = null,
     val compassAccuracy: CompassAccuracy = CompassAccuracy.UNAVAILABLE,
     val isCompassEnabled: Boolean = false,

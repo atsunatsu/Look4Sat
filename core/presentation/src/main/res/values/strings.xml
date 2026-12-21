@@ -563,15 +563,15 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
 
     <!-- Grid Finder (VUCC grid line / corner field guide) -->
     <string name="gridfinder_title">Grid Finder</string>
-    <string name="gridfinder_status_corner">ON GRID POINT</string>
-    <string name="gridfinder_status_line">ON GRID LINE</string>
+    <string name="gridfinder_status_corner">NEAR GRID CORNER</string>
+    <string name="gridfinder_status_line">NEAR GRID LINE</string>
     <string name="gridfinder_status_inside">INSIDE GRID</string>
     <string name="gridfinder_status_unknown">Position unavailable</string>
     <string name="gridfinder_status_waiting">Waiting for a fix…</string>
     <string name="gridfinder_status_blocked">Location permission required</string>
     <string name="gridfinder_status_disabled">Location services are off on this device</string>
-    <string name="gridfinder_status_confirmed">Confirmed by %1$d consecutive fixes inside the 20 ft rule</string>
-    <string name="gridfinder_status_unconfirmed">Not confirmed yet: %1$d of %2$d consecutive fixes good to 6.1 m</string>
+    <string name="gridfinder_status_confirmed">%1$d consecutive fixes meet the GPS precision requirement</string>
+    <string name="gridfinder_status_unconfirmed">GPS precision not stable: %1$d of %2$d consecutive fixes accurate to 20 ft</string>
     <string name="gridfinder_grant_permission">Grant location access</string>
     <string name="gridfinder_card_location">Location</string>
     <string name="gridfinder_card_corner">Guide to the nearest grid point</string>
@@ -580,7 +580,7 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="gridfinder_card_map">Close-up grid map</string>
     <string name="gridfinder_card_fix">Fix quality</string>
     <string name="gridfinder_card_compass">Compass</string>
-    <string name="gridfinder_label_claimable">VUCC grids here</string>
+    <string name="gridfinder_label_claimable">Nearby VUCC grids</string>
     <string name="gridfinder_label_grid4">Grid (4)</string>
     <string name="gridfinder_label_grid6">Grid (6)</string>
     <string name="gridfinder_label_grid8">Grid (8)</string>
@@ -610,13 +610,13 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="gridfinder_compass_disabled_hint">The compass is switched off in Settings, so the dials stay north-up. The bearing numbers still guide you</string>
     <string name="gridfinder_compass_unavailable_hint">This device has no magnetic sensor — navigate with the bearing numbers</string>
     <string name="gridfinder_compass_hint">Hold the phone flat; the arrow points the way to walk</string>
-    <string name="gridfinder_vucc_rule_note">VUCC 20 ft rule: %1$.1f m</string>
+    <string name="gridfinder_vucc_rule_note">20 ft (%1$.1f m) is the maximum GPS error, not the allowed distance from a line. For multiple grids, the station must physically occupy all of them.</string>
     <string name="gridfinder_direction_north">north</string>
     <string name="gridfinder_direction_south">south</string>
     <string name="gridfinder_direction_east">east</string>
     <string name="gridfinder_direction_west">west</string>
     <string name="gridfinder_action_set_lotw_station">Set as LoTW station (%1$s)</string>
-    <string name="gridfinder_lotw_station_hint">Prefills the upload station grid — LoTW then records these squares (2 on a line, 4 on a corner). The certificate callsign stays unchanged.</string>
+    <string name="gridfinder_lotw_station_hint">Prefills only the grid containing the GPS fix. Enter multiple grids manually only after verifying that the station occupies them simultaneously.</string>
 
     <string name="control_diagnostics_clear">Clear diagnostics</string>
     <string name="control_diagnostics_count">Control diagnostics: %1$d events</string>
