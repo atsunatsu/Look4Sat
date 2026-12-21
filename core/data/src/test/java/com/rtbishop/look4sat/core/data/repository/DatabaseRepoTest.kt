@@ -160,6 +160,22 @@ class DatabaseRepoTest {
     }
 
     @Test
+    fun `empty manual imports preserve the previous update time and custom satellite filter`() = runTest(dispatcher) {
+        val invalid = "content://look4sat/import/invalid"
+        val remote = FakeRemoteSource().apply { fileStreams[invalid] = { "not orbital data".byteInputStream() } }
+        val settings = FakeSettingsRepo()
+        settings.updateDatabaseState(DatabaseState(0, 0, 1000L))
+        settings.setSatelliteTypeIds("Other", listOf(44909))
+        val repo = DatabaseRepo(dispatcher, dataParser, FakeLocalSource(), remote, settings)
+
+        assertEquals(0, repo.updateTLEFromFile(invalid))
+        assertEquals(0, repo.updateTransceiversFromFile(invalid))
+        assertEquals(0, repo.updateTLEFromFile("content://look4sat/import/missing"))
+        assertEquals(1000L, settings.databaseState.value.updateTimestamp)
+        assertEquals(listOf(44909), settings.satelliteTypeIdsByType["Other"])
+    }
+
+    @Test
     fun `manual satellite import keeps tle support`() = runTest(dispatcher) {
         val uri = "content://look4sat/import/legacy"
         val localSource = FakeLocalSource()

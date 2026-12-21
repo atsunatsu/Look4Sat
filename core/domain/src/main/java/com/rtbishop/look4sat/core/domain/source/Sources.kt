@@ -71,11 +71,10 @@ object Sources {
         "R4UAB" to "https://r4uab.ru/transmitters.json"
     )
     /**
-     * Hardcoded AMSAT Live FM satellites (NORAD catnums):
+     * FM voice satellite preset (NORAD catalogue numbers):
      * SO-50 (27607), ISS ZARYA (25544), AO-123 ASRTU-1 (61781),
      * RS95S/QMR-KWT-2 (67291), UNNE-1B (101101).
-     * Replaces the AMSAT live-page fetch: stable on any network, no
-     * sync-time dependency, no stale-list or timeout failure modes.
+     * Curated presets, not live operating reports or an exhaustive inventory.
      *
      * BA7OPF additions (2026-10-09):
      *  - RS95S / QMR-KWT-2 (67291): V/U FM transponder 145.920/436.950 CTCSS 67.0
@@ -90,25 +89,25 @@ object Sources {
      *  UNNE-1B now uses catalog number 101101 instead of the old SatNOGS
      *  analysis number 98205.
      *
-     * The set is shared: the satellite page / mutual page "AMSAT Live FM" filters
+     * The set is shared by the satellite page and mutual-pass FM preset
      * and the radar Log page (FM satellites are logged on the fixed nominal
      * voice-repeater pair).
      */
     val amSatFmCatnums = setOf(27607, 25544, 61781, 67291, 101101, 40931)
 
     /**
-     * Hardcoded AMSAT Live linear (SSB/CW) satellites:
+     * Linear transponder (SSB/CW) preset:
      * RS-44 (44909), FO-29 (24278), AO-7 (7530),
-     * AO-73 FUNcube-1 (39444), JO-97 JY1SAT (43803), 101102 (Alpha-5 A1102).
+     * AO-73 FUNcube-1 (39444), JO-97 JY1SAT (43803).
      */
-    val amSatLinearCatnums = setOf(44909, 24278, 7530, 39444, 43803, 101102)
+    val amSatLinearCatnums = setOf(44909, 24278, 7530, 39444, 43803)
 
-    /** Virtual satellite-selection types: transponder/activity filters shown
-     *  at the top of the type picker. They resolve to live lists (hardcoded
-     *  FM/Linear catnum sets or mode=SSTV radios) instead of persisted
-     *  per-type IDs, and are mutually exclusive with the regular TLE-source
-     *  types in the picker. */
-    val virtualTypeNames = listOf("AMSAT Live FM", "AMSAT Live Linear", "Live SSTV")
+    /** SO-132 / HADES-L: 29.472 MHz USB uplink to 436.665 MHz FM downlink. */
+    val crossModeCatnums = setOf(101102)
+
+    /** Virtual transponder presets and catalog categories, separate from orbital data sources. */
+    // These are persisted keys, not user-visible labels.
+    val virtualTypeNames = listOf("AMSAT Live FM", "AMSAT Live Linear", "Live SSTV", "Cross-mode")
 
     /** Selecting "All" displays every satellite stored locally, regardless of which
      *  enabled TLE source supplied it. The CelesTrak active-group ID cache is not

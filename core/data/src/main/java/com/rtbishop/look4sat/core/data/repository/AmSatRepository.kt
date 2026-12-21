@@ -59,7 +59,8 @@ private data class SlotStatus(val color: Long, val count: Int, val conflicted: B
 /** AMSAT status repository using RemoteSource (Clean Architecture: data layer handles HTTP). */
 class AmSatRepository(
     private val remoteSource: IRemoteSource,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val nowMillis: () -> Long = System::currentTimeMillis
 ) : IAmSatRepository {
 
     private val statusCacheMutex = Mutex()
@@ -109,7 +110,7 @@ class AmSatRepository(
     }
 
     private suspend fun fetchStatusFromRemote(generation: Int): SatStatusPage? {
-        val nowSec = System.currentTimeMillis() / 1000
+        val nowSec = nowMillis() / 1000
         val catalogJson = remoteSource.getAmSatCatalog() ?: return null
         // 72h = 3 days; API hard cap is limit=500 regardless of what we send.
         // 500 records across ~100 catalog satellites ≈ ~1-5 reports/satellite/day — enough for 3 days.
@@ -123,7 +124,7 @@ class AmSatRepository(
 
         val statuses = buildStatuses(names, reports, nowSec)
         val reportMap = reports.associate { it.id to toSatReport(it) }
-        return SatStatusPage(System.currentTimeMillis(), statuses, reportMap).also { page ->
+        return SatStatusPage(nowMillis(), statuses, reportMap).also { page ->
             if (generation == cacheGeneration) statusCache = page
         }
     }
@@ -218,48 +219,40 @@ class AmSatRepository(
         }
     }
 
-    /** Build one SatStatus (3 days x 12 slots) per catalog satellite, slotting reports by age.
-     *  Each slot's colour/count follows the AMSAT status page rule — see [slotStatusOf]. */
+    /** Three UTC calendar days, with fixed two-hour slots (most recent first). */
     private fun buildStatuses(names: List<String>, reports: List<ApiReport>, nowSec: Long): List<SatStatus> {
         val byName = reports.groupBy { it.name }
         val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
-        val labels = (0 until 3).map { d ->
-            utc.timeInMillis = (nowSec - d * 86400L) * 1000
-            formatDayLabel(utc)
-        }
+        val todayStart = Math.floorDiv(nowSec, 86400L) * 86400L
         return names.map { name ->
-            val slots = (0 until 36).map { slotIdx ->
-                val slotStart = nowSec - (slotIdx + 1) * 7200L
-                val slotEnd = nowSec - slotIdx * 7200L
-                val inSlot = byName[name].orEmpty().filter { it.reportedTimeUtcSec in slotStart until slotEnd }
-                if (inSlot.isEmpty()) {
-                    SatSlot(statusColor = NO_REPORT_GRAY, count = 0)
-                } else {
-                    val status = slotStatusOf(inSlot)
-                    SatSlot(
-                        statusColor = status.color,
-                        count = status.count,
-                        reportIds = inSlot.map { it.id },
-                        isConflicted = status.conflicted
-                    )
-                }
-            }
             val days = (0 until 3).map { d ->
-                // 当天最近连续相同状态报告数:从最新一条往回数,遇状态不同即停。
-                // 空时段(无报告)不打断;按状态文本严格比较,不跨天。
-                val dayStart = nowSec - (d + 1) * 86400L
-                val dayEnd = nowSec - d * 86400L
+                val dayStart = todayStart - d * 86400L
+                val dayEnd = dayStart + 86400L
+                utc.timeInMillis = dayStart * 1000
                 val dayReports = byName[name].orEmpty()
-                    .filter { it.reportedTimeUtcSec in dayStart until dayEnd }
+                    .filter { it.reportedTimeUtcSec in dayStart until dayEnd && it.reportedTimeUtcSec <= nowSec }
                     .sortedByDescending { it.reportedTimeUtcSec }
-                val streakCount = if (dayReports.isEmpty()) 0 else {
-                    val newestStatus = dayReports.first().report
-                    dayReports.takeWhile { it.report == newestStatus }.size
+                val slots = (11 downTo 0).map { slot ->
+                    val slotStart = dayStart + slot * 7200L
+                    val inSlot = dayReports.filter { it.reportedTimeUtcSec in slotStart until slotStart + 7200L }
+                    if (inSlot.isEmpty()) {
+                        SatSlot(statusColor = NO_REPORT_GRAY, count = 0)
+                    } else {
+                        val status = slotStatusOf(inSlot)
+                        SatSlot(
+                            statusColor = status.color,
+                            count = status.count,
+                            reportIds = inSlot.map { it.id },
+                            isConflicted = status.conflicted
+                        )
+                    }
                 }
                 SatDay(
-                    dateLabel = labels[d],
-                    slots = slots.subList(d * 12, (d + 1) * 12),
-                    streakCount = streakCount
+                    dateLabel = formatDayLabel(utc),
+                    slots = slots,
+                    streakCount = dayReports.firstOrNull()?.let { newest ->
+                        dayReports.takeWhile { it.report == newest.report }.size
+                    } ?: 0
                 )
             }
             SatStatus(name = name, days = days)

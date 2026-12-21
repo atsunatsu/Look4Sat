@@ -784,7 +784,7 @@ private fun uploadErrorText(error: String): String {
 private val MONTH_ABBR = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 private fun formatFetchedAt(utcMs: Long): String {
-    val cal = Calendar.getInstance()
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
     cal.timeInMillis = utcMs
     val day = cal.get(Calendar.DAY_OF_MONTH)
     val monthIndex = cal.get(Calendar.MONTH)
@@ -793,9 +793,9 @@ private fun formatFetchedAt(utcMs: Long): String {
     val mm = cal.get(Calendar.MINUTE).toString().padStart(2, '0')
     val ss = cal.get(Calendar.SECOND).toString().padStart(2, '0')
     return if (Locale.getDefault().language == Locale.CHINESE.language) {
-        "${year}年${monthIndex + 1}月${day}日 - $hh:$mm:$ss"
+        "${year}年${monthIndex + 1}月${day}日 $hh:$mm:$ss UTC"
     } else {
-        "$day${MONTH_ABBR[monthIndex]} $year - $hh:$mm:$ss"
+        "$day ${MONTH_ABBR[monthIndex]} $year $hh:$mm:$ss UTC"
     }
 }
 

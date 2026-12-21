@@ -1315,6 +1315,6 @@ private fun FrequencyText(frequency: Long?, modifier: Modifier = Modifier) {
 
 private fun transceiverTitle(radio: SatRadio): String {
     val title = if (radio.isInverted) "INV: ${radio.info}" else radio.info
-    val mode = "${radio.downlinkMode ?: "--"}/${radio.uplinkMode ?: "--"}"
+    val mode = "TX ${radio.uplinkMode ?: "--"} / RX ${radio.downlinkMode ?: "--"}"
     return "$title ($mode)"
 }

@@ -56,8 +56,8 @@ class SelectionRepo(
 
     // Resolve type IDs once when types change, then filter items reactively.
     // The HashSet gives O(1) catnum lookups instead of O(n) with a List.
-    // The three virtual types ("AMSAT Live FM", "AMSAT Live Linear", "Live SSTV")
-    // are resolved from hardcoded FM/Linear catnum sets (Sources) or live
+    // The virtual transponder categories
+    // are resolved from hardcoded FM/linear/cross-mode catalogue numbers (Sources) or live
     // SSTV transponder data instead of SharedPreferences.
     private val itemsWithTypes = combine(currentTypes, settingsRepo.databaseState) { types, _ -> types }
         .flatMapLatest { types: List<String> ->
@@ -101,6 +101,7 @@ class SelectionRepo(
             when (type) {
                 Sources.virtualTypeNames[0] -> idsSet.addAll(Sources.amSatFmCatnums)
                 Sources.virtualTypeNames[1] -> idsSet.addAll(Sources.amSatLinearCatnums)
+                Sources.virtualTypeNames[3] -> idsSet.addAll(Sources.crossModeCatnums)
                 // Live SSTV: mode=SSTV transponder records whose service class
                 // is "Amateur", excluding launcher debris / rocket bodies
                 // (names ending in "R/B" or "DEB" — e.g. Ariane 6 R/B) that

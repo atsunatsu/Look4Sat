@@ -76,6 +76,11 @@ internal fun MultiTypesDialog(
     }
     val onAccept = { accept(selected.value.toList()) }
     SharedDialog(title = stringResource(R.string.sat_type_title), onCancel = cancel, onAccept = onAccept) {
+        Text(
+            text = stringResource(R.string.sat_filter_preset_note),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.bodySmall
+        )
         LazyVerticalGrid(
             columns = GridCells.Adaptive(240.dp),
             modifier = Modifier
@@ -98,7 +103,13 @@ internal fun MultiTypesDialog(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = item,
+                        text = when (item) {
+                            virtualTypes[0] -> stringResource(R.string.sat_filter_fm_preset)
+                            virtualTypes[1] -> stringResource(R.string.sat_filter_linear_preset)
+                            virtualTypes[2] -> stringResource(R.string.sat_filter_sstv_catalog)
+                            virtualTypes[3] -> stringResource(R.string.sat_filter_cross_mode_preset)
+                            else -> item
+                        },
                         modifier = Modifier.weight(1f),
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
