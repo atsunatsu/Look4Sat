@@ -95,9 +95,15 @@ class DxccAssetTest {
             assertTrue(edges.all { kotlin.math.abs(it.from.lon - it.to.lon) <= 180.0 })
         }
 
-        val unpaired = AwardRegion("test", "Unpaired", 179.0, 0.0, listOf(listOf(
-            doubleArrayOf(180.0, -1.0), doubleArrayOf(180.0, 1.0), doubleArrayOf(179.0, 0.0)
-        )))
+        val unpaired = AwardRegion(
+            code = "test",
+            name = "Unpaired",
+            labelLon = 179.0,
+            labelLat = 0.0,
+            rings = listOf(listOf(
+                doubleArrayOf(180.0, -1.0), doubleArrayOf(180.0, 1.0), doubleArrayOf(179.0, 0.0)
+            ))
+        )
         assertTrue(DxccOutlineGeometry.build(listOf(unpaired)).getValue("test").any(::seam))
     }
 
