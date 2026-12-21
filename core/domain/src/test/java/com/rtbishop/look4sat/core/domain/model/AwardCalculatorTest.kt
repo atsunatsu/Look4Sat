@@ -118,6 +118,35 @@ class AwardCalculatorTest {
     }
 
     @Test
+    fun `dxcc separates Alaska Hawaii and mainland when numeric codes are missing`() {
+        val hawaii = qso("WH6WR", state = "HI").copy(country = "Hawaii")
+        val alaska = qso("KL7AA", state = "AK").copy(country = "Alaska")
+        val mainland = qso("W1ABC", state = "MA").copy(country = "United States of America")
+        val store = mapOf("BL11" to listOf(hawaii), "BP51" to listOf(alaska), "FN42" to listOf(mainland))
+        assertEquals(setOf("6", "110", "291"), AwardCalculator.calculate(store)
+            .first { it.type == AwardType.DXCC }.workedKeys)
+        assertEquals(listOf(hawaii), AwardCalculator.regionQsos(store, AwardType.DXCC, "110"))
+        assertEquals("6", AwardCalculator.awardKey(AwardType.DXCC, alaska.copy(country = null)))
+        assertEquals("110", AwardCalculator.awardKey(AwardType.DXCC, hawaii.copy(state = null)))
+    }
+
+    @Test
+    fun `dxcc honors explicit codes and leaves ambiguous regional calls unresolved`() {
+        assertEquals("291", AwardCalculator.awardKey(AwardType.DXCC, qso("WH6WR", dxcc = 291, state = "HI")))
+        assertEquals("138", AwardCalculator.awardKey(AwardType.DXCC, qso("KH7K", dxcc = 138, state = "HI")))
+        val unresolved = listOf(
+            qso("WH6WR"),
+            qso("WH6WR/KL7", state = "HI"),
+            qso("KH7K", state = "HI"),
+            qso("KH2ABC", state = "HI"),
+            qso("W1ABC", state = "HI"),
+            qso("K1ABC/KH6"),
+            qso("KL7AA", state = "AK").copy(country = "Hawaii")
+        )
+        for (row in unresolved) assertEquals(row.call, null, AwardCalculator.awardKey(AwardType.DXCC, row))
+    }
+
+    @Test
     fun `wapc counts mainland provinces plus hk mo tw`() {
         val all = listOf(
             qso("BG7XYZ", dxcc = 318, state = "GD"),   // Guangdong
