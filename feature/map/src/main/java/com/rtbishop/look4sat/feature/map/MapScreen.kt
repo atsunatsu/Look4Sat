@@ -109,7 +109,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import com.rtbishop.look4sat.core.domain.model.AwardTargets
 import com.rtbishop.look4sat.core.domain.model.AwardCalculator
 import com.rtbishop.look4sat.core.domain.model.GRIDLESS_QSO_BUCKET
 import com.rtbishop.look4sat.core.domain.model.AwardProgress
@@ -1019,34 +1018,21 @@ private fun MapScreen(
         } else if (isGridMode) {
             // Grid mode: replace the satellite-selection top bar with the
             // award filter chips (All / DXCC / VUCC / WAPC / WAJA / WAIPA / WAZ / WAS).
+            val unmappedDxcc = if (activeAward == AwardType.DXCC) {
+                val mappedCodes = remember(mapView.context) {
+                    AwardBoundaryData.load(mapView.context, AwardBoundaryData.AwardAsset.DXCC)
+                        .mapTo(mutableSetOf()) { it.code }
+                }
+                val confirmed = awardProgress.firstOrNull { it.type == AwardType.DXCC }?.workedKeys.orEmpty()
+                confirmed.count { it !in mappedCodes }
+            } else 0
             AwardChipsRow(
                 progress = awardProgress,
+                unmappedDxcc = unmappedDxcc,
                 selected = selectedAward,
                 onSelect = { selectedAward = it },
                 unassignedWaipaCount = waipaUnassignedQsos.size,
                 onShowWaipaUnassigned = { showWaipaUnassignedDialog = true }
-            )
-            Text(
-                stringResource(R.string.award_map_history),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-            val note = when (activeAward) {
-                AwardType.VUCC -> stringResource(R.string.award_map_vucc_distance)
-                AwardType.WAS -> stringResource(R.string.award_map_was_distance)
-                AwardType.WAZ -> stringResource(R.string.award_map_waz_levels, AwardTargets.WAZ, AwardTargets.WAZ_FULL)
-                AwardType.DXCC -> {
-                    val keys = awardProgress.firstOrNull { it.type == AwardType.DXCC }?.workedKeys.orEmpty()
-                    val mappedCodes = remember(mapView.context) {
-                        AwardBoundaryData.load(mapView.context, AwardBoundaryData.AwardAsset.DXCC)
-                            .mapTo(mutableSetOf()) { it.code }
-                    }
-                    stringResource(R.string.award_map_dxcc_coverage, (keys - mappedCodes).size)
-                }
-                else -> null
-            }
-            if (note != null) Text(
-                note, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp)
             )
         } else if (isVertical) {
             TopBar {
@@ -2630,6 +2616,7 @@ private fun AwardChipsRow(
     progress: List<AwardProgress>,
     selected: AwardType?,
     onSelect: (AwardType?) -> Unit,
+    unmappedDxcc: Int = 0,
     unassignedWaipaCount: Int = 0,
     onShowWaipaUnassigned: () -> Unit = {}
 ) {
@@ -2645,7 +2632,9 @@ private fun AwardChipsRow(
                 onClick = { onSelect(p.type) },
                 label = {
                     Text(
-                        text = "${p.type.name} ${p.count}/${p.target}",
+                        text = if (p.type == AwardType.DXCC && unmappedDxcc > 0) {
+                            stringResource(R.string.award_map_dxcc_coverage, p.count, p.target, unmappedDxcc)
+                        } else "${p.type.name} ${p.count}/${p.target}",
                         fontSize = 12.sp
                     )
                 },

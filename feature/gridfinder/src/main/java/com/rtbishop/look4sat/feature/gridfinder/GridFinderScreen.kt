@@ -65,7 +65,6 @@ import com.rtbishop.look4sat.core.domain.repository.IContainerProvider
 import com.rtbishop.look4sat.core.domain.utility.GridBoundaryDirection
 import com.rtbishop.look4sat.core.domain.utility.GridFixStatus
 import com.rtbishop.look4sat.core.domain.utility.GridGeometry
-import com.rtbishop.look4sat.core.domain.utility.VUCC_BOUNDARY_TOLERANCE_METERS
 import com.rtbishop.look4sat.core.presentation.ElevationHighColor
 import com.rtbishop.look4sat.core.presentation.ElevationLowColor
 import com.rtbishop.look4sat.core.presentation.IconCard
@@ -228,12 +227,7 @@ private fun StandingCard(uiState: GridFinderState, requestLocationPermission: ()
             )
         }
         when {
-            uiState.fix == null -> Unit
-            uiState.status == GridFixStatus.INSIDE_GRID -> Text(
-                text = stringResource(R.string.gridfinder_vucc_rule_note, VUCC_BOUNDARY_TOLERANCE_METERS),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            uiState.fix == null || uiState.status == GridFixStatus.INSIDE_GRID -> Unit
             uiState.isPrecisionStable -> Text(
                 text = stringResource(R.string.gridfinder_status_confirmed, PRECISE_FIXES_REQUIRED),
                 fontSize = 12.sp,
@@ -315,11 +309,6 @@ private fun LocationCard(
                         )
                     )
                 }
-                Text(
-                    text = stringResource(R.string.gridfinder_lotw_station_hint),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -399,11 +388,6 @@ private fun BoundaryLinesCard(geometry: GridGeometry) {
                 formatDistance(geometry.lonLineMeters),
                 directionLabel(geometry.lonLineDirection)
             )
-        )
-        Text(
-            text = stringResource(R.string.gridfinder_vucc_rule_note, VUCC_BOUNDARY_TOLERANCE_METERS),
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

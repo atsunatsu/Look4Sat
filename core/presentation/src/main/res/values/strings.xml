@@ -168,11 +168,7 @@
     <string name="map_satellite_mode">Satellite mode</string>
     <string name="map_first_call_mode">Callsign</string>
     <string name="map_time_reset">Reset</string>
-    <string name="award_map_history">Map history, not official award credit.</string>
-    <string name="award_map_vucc_distance">Satellite VUCC: all operating sites must be within 200 km of one another.</string>
-    <string name="award_map_was_distance">Satellite WAS: all operating sites must be within 50 miles (80 km) of one another.</string>
-    <string name="award_map_waz_levels">Satellite WAZ: %1$d zones for the first certificate; %2$d for the highest endorsement.</string>
-    <string name="award_map_dxcc_coverage">DXCC: %1$d confirmed entities have no boundary in the map data.</string>
+    <string name="award_map_dxcc_coverage">DXCC %1$d/%2$d · %3$d unmapped</string>
     <string name="map_azimuth">Azimuth: %.1f°</string>
     <string name="map_elevation">Elevation: %.1f°</string>
     <string name="map_elevation_circles">Elevation circles</string>
@@ -575,8 +571,8 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="gridfinder_status_waiting">Waiting for a fix…</string>
     <string name="gridfinder_status_blocked">Location permission required</string>
     <string name="gridfinder_status_disabled">Location services are off on this device</string>
-    <string name="gridfinder_status_confirmed">%1$d consecutive fixes meet the GPS precision requirement</string>
-    <string name="gridfinder_status_unconfirmed">GPS precision not stable: %1$d of %2$d consecutive fixes accurate to 20 ft</string>
+    <string name="gridfinder_status_confirmed">GPS precision stable (%1$d fixes)</string>
+    <string name="gridfinder_status_unconfirmed">GPS precision: %1$d/%2$d fixes within 20 ft</string>
     <string name="gridfinder_grant_permission">Grant location access</string>
     <string name="gridfinder_card_location">Location</string>
     <string name="gridfinder_card_corner">Guide to the nearest grid point</string>
@@ -615,13 +611,11 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="gridfinder_compass_disabled_hint">The compass is switched off in Settings, so the dials stay north-up. The bearing numbers still guide you</string>
     <string name="gridfinder_compass_unavailable_hint">This device has no magnetic sensor — navigate with the bearing numbers</string>
     <string name="gridfinder_compass_hint">Hold the phone flat; the arrow points the way to walk</string>
-    <string name="gridfinder_vucc_rule_note">20 ft (%1$.1f m) is the maximum GPS error, not the allowed distance from a line. For multiple grids, the station must physically occupy all of them.</string>
     <string name="gridfinder_direction_north">north</string>
     <string name="gridfinder_direction_south">south</string>
     <string name="gridfinder_direction_east">east</string>
     <string name="gridfinder_direction_west">west</string>
     <string name="gridfinder_action_set_lotw_station">Set as LoTW station (%1$s)</string>
-    <string name="gridfinder_lotw_station_hint">Prefills only the grid containing the GPS fix. Enter multiple grids manually only after verifying that the station occupies them simultaneously.</string>
 
     <string name="control_diagnostics_clear">Clear diagnostics</string>
     <string name="control_diagnostics_count">Control diagnostics: %1$d events</string>
@@ -731,7 +725,6 @@ Upstream: https://github.com/rt-bishop/Look4Sat</string>
     <string name="sat_filter_linear_preset">Linear satellites (preset)</string>
     <string name="sat_filter_sstv_catalog">SSTV (catalog)</string>
     <string name="sat_filter_cross_mode_preset">Cross-mode satellites (preset)</string>
-    <string name="sat_filter_preset_note">Presets do not show current operation. Check recent reports on the AMSAT Status page.</string>
     <string name="prefs_data_last_usable">Last usable download or import: %1$s</string>
     <string name="prefs_data_fetch_partial">Some sources did not return usable data.</string>
     <string name="prefs_data_fetch_failed">No source returned usable data.</string>
