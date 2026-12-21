@@ -185,7 +185,7 @@ fun List<GridQso>.scopedToStations(stationIds: Set<String>): List<GridQso> {
 fun Map<String, List<GridQso>>.workedGridsForStations(stationIds: Set<String>): Set<String> =
     entries.asSequence()
         .filter { (grid, qsos) ->
-            grid != GRIDLESS_QSO_BUCKET && qsos.scopedToStations(stationIds).isNotEmpty()
+            grid != GRIDLESS_QSO_BUCKET && qsos.scopedToStations(stationIds).any { it.arrlEligible }
         }
         .map { it.key }
         .toSet()
