@@ -91,9 +91,9 @@ class WavelogSyncTest {
         val data = buildWavelogGridData(
             listOf(record(start = 1_000L, theirGrid = "EN52", theirVucc = listOf("EN52", "EN53")))
         )
-        assertEquals(setOf("EN52"), data.grids)
-        assertTrue(data.gridQsos.getValue("EN52").single().arrlEligible)
-        assertFalse(data.gridQsos.getValue("EN53").single().arrlEligible)
+        assertEquals(setOf("EN52", "EN53"), data.grids)
+        assertEquals(1, data.gridQsos.getValue("EN52").size)
+        assertEquals(1, data.gridQsos.getValue("EN53").size)
         // The same QSO object is shared, so its detail matches from either grid.
         assertEquals(data.gridQsos.getValue("EN52").single(), data.gridQsos.getValue("EN53").single())
     }
@@ -214,9 +214,9 @@ class WavelogSyncTest {
                 record(start = 2_000L, theirGrid = "EN53", confirmed = false, eqsl = true)
             )
         )
-        assertEquals(setOf("EN52", "EN53"), data.grids)
-        assertEquals(1, data.gridQsos.getValue("EN52").size)
-        assertEquals(1, data.gridQsos.getValue("EN53").size)
+        assertEquals(setOf("EN52"), data.grids)
+        assertTrue(data.gridQsos.getValue("EN52").single().arrlEligible)
+        assertFalse(data.gridQsos.getValue("EN53").single().arrlEligible)
     }
 
     // endregion

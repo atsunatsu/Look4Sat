@@ -31,6 +31,15 @@ class VuccMultiStationSelectionTest {
     }
 
     @Test
+    fun eQslOnlyDoesNotClearSelectedStationReminder() {
+        val confirmation = qso("A", 20, "OL62")
+        val qsos = mapOf("NM84" to listOf(confirmation.copy(arrlEligible = false)))
+        assertEquals(emptySet<String>(), qsos.workedGridsForStations(setOf("OL62")))
+        assertEquals(setOf("NM84"), mapOf("NM84" to listOf(confirmation))
+            .workedGridsForStations(setOf("OL62")))
+    }
+
+    @Test
     fun earliestCallsUseOnlySelectedStationQsos() {
         val qsos = mapOf(
             "NM84" to listOf(
