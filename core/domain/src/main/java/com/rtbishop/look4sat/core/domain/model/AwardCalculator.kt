@@ -117,7 +117,7 @@ object AwardCalculator {
         waipaCandidatesForGrid: (String) -> Set<String> = { emptySet() },
         waipaManualOverrides: Map<String, String> = emptyMap()
     ): String? = when (type) {
-        AwardType.DXCC -> if (q.arrlEligible) (q.dxcc ?: prefixEntityCode(q.call))
+        AwardType.DXCC -> if (q.arrlEligible) (q.dxcc ?: prefixEntityCode(q))
             ?.takeIf { it > 0 }?.toString() else null
         AwardType.WAPC -> wapcKey(q)
         AwardType.WAJA -> if (entityOf(q) == Entity.JAPAN) {
@@ -380,7 +380,8 @@ object AwardCalculator {
     }
 
     /** ARRL DXCC entity code guessed from callsign prefix (very coarse). */
-    private fun prefixEntityCode(call: String): Int? {
+    private fun prefixEntityCode(q: GridQso): Int? {
+        val call = q.call.trim().uppercase()
         return when (prefixEntity(call)) {
             Entity.CHINA -> 318
             Entity.HONG_KONG -> 321
@@ -388,10 +389,37 @@ object AwardCalculator {
             Entity.TAIWAN -> 386
             Entity.JAPAN -> 339
             Entity.INDONESIA -> 327
-            Entity.USA -> 291
-            else -> call.trim().uppercase().substringBefore('/').takeIf { it.startsWith("JY") }?.let { 342 }
+            Entity.USA -> usDxccFallback(q, call)
+            else -> call.substringBefore('/').takeIf { it.startsWith("JY") }?.let { 342 }
         }
     }
+
+    /**
+     * A generic US prefix cannot separate the mainland from Alaska, Hawaii,
+     * and US territories. For Alaska/Hawaii require matching contact metadata
+     * and a non-portable regional call. Otherwise leave that contact unresolved.
+     */
+    private fun usDxccFallback(q: GridQso, call: String): Int? {
+        val state = q.state?.trim()?.uppercase().orEmpty()
+        val country = q.country?.trim()?.uppercase().orEmpty()
+        val alaska = call.matches(ALASKA_CALL)
+        val hawaii = call.matches(HAWAII_CALL) && call != "KH7K"
+
+        if (state == "AK" || state == "HI" || country == "ALASKA" || country == "HAWAII") {
+            return when {
+                alaska && state in setOf("", "AK") && country in setOf("", "ALASKA") -> 6
+                hawaii && state in setOf("", "HI") && country in setOf("", "HAWAII") -> 110
+                else -> null
+            }
+        }
+        // Don't inflate CONUS progress with an unresolved regional or territory call.
+        if (call.split('/').any(US_OUTLYING_PREFIX::matches)) return null
+        return 291
+    }
+
+    private val ALASKA_CALL = Regex("[AKNW]L[0-9][A-Z]+")
+    private val HAWAII_CALL = Regex("[AKNW]H[67][A-Z]+")
+    private val US_OUTLYING_PREFIX = Regex("[AKNW][HLP][0-9][A-Z]*")
 
     private val CN_PREFIXES = listOf("BA", "BD", "BG", "BH", "BI", "BY", "BJ", "BK", "BL", "BQ", "BR", "BS")
     private val TW_PREFIXES = listOf("BM", "BV", "BU", "BW", "BX", "BN", "BO", "BT", "BZ")
