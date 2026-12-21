@@ -19,6 +19,8 @@
 package com.rtbishop.look4sat.core.domain
 
 import com.rtbishop.look4sat.core.domain.logbook.LoTWSatelliteAliases
+import com.rtbishop.look4sat.core.domain.logbook.officialSatelliteName
+import com.rtbishop.look4sat.core.domain.logbook.satelliteIdentity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -69,6 +71,16 @@ class LoTWSatelliteAliasesTest {
         assertNull(LoTWSatelliteAliases.resolve("", catalogue))
         assertNull(LoTWSatelliteAliases.resolve("MARINA", catalogue))
         assertNull(LoTWSatelliteAliases.resolve("OBJECT AY", catalogue))
+    }
+
+    @Test
+    fun `MTCube 2 does not sign as GreenCube even with a misleading old suffix`() {
+        assertNull(LoTWSatelliteAliases.resolve("MTCube 2 (IO-117)", catalogue))
+        assertNull(LoTWSatelliteAliases.resolve("ROBUSTA-1F", catalogue))
+        assertEquals("MTCUBE 2", satelliteIdentity("MTCube 2 (IO-117)"))
+        assertEquals("MTCube 2", officialSatelliteName("GreenCube", catalogue, 53109))
+        assertEquals("IO-117", officialSatelliteName("MTCube 2", catalogue, 53106))
+        assertEquals("IO-117", officialSatelliteName("GreenCube", catalogue))
     }
 
     @Test

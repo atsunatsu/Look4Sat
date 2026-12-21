@@ -227,11 +227,44 @@ class DataParserTest {
     }
 
     @Test
-    fun `Live satellite filters use the new catalog IDs`() {
+    fun `CSV reads actual CelesTrak midnight epochs including an equivalent offset`() = runTest(testDispatcher) {
+        val header = validCSVStream.bufferedReader().readLine()
+        val csv = """
+            $header
+            STARLINK-6190,2023-074D,2026-12-20T00:00:02.000160,15.1,.0004,51.6,309.4,203.7,299.8,0,U,56774,999,31220,.3E-4,0,0
+            STARLINK-37499,2026-100A,2026-12-20T00:00:52.824960,15.1,.0004,51.6,309.4,203.7,299.8,0,U,69250,999,31220,.3E-4,0,0
+            OFFSET,2023-074D,2026-12-19T23:00:02.000160-01:00,15.1,.0004,51.6,309.4,203.7,299.8,0,U,56774,999,31220,.3E-4,0,0
+        """.trimIndent()
+        val rows = dataParser.parseCSVStream(csv.byteInputStream())
+        assertEquals(3, rows.size)
+        assertEquals(26354.00002315, rows[0].epoch, 1e-9)
+        assertEquals(26354.0006114, rows[1].epoch, 1e-9)
+        assertEquals(rows[0].epoch, rows[2].epoch, 0.0)
+    }
+
+    @Test
+    fun `TLE interprets both BSTAR exponent signs`() = runTest(testDispatcher) {
+        val positive = tleWithCatalogNumber("25544").replace(" 31985-4", " 12345+1")
+        val negative = tleWithCatalogNumber("25544").replace(" 31985-4", "-12345-1")
+        val rows = dataParser.parseTLEStream("$positive\n$negative".byteInputStream())
+        assertEquals(1.2345, rows[0].bstar, 1e-12)
+        assertEquals(-0.012345, rows[1].bstar, 1e-12)
+    }
+
+    @Test
+    fun `SO-132 is a USB-up FM-down cross-mode preset not a linear preset`() = runTest(testDispatcher) {
+        val row = """[{"uuid":"so132","description":"Mode A/U - USB/FM Voice Repeater","alive":true,"downlink_low":436665000,"downlink_high":null,"mode":"FM","uplink_low":29472000,"uplink_high":null,"uplink_mode":"USB","invert":false,"norad_cat_id":101102}]"""
+        val radio = dataParser.parseJSONStream(row.byteInputStream()).single()
+        assertEquals("USB", radio.uplinkMode)
+        assertEquals("FM", radio.downlinkMode)
+        assertEquals(29_472_000L, radio.uplinkLow)
+        assertEquals(436_665_000L, radio.downlinkLow)
         assertTrue(101101 in Sources.amSatFmCatnums)
         assertFalse(98205 in Sources.amSatFmCatnums)
         assertFalse(101102 in Sources.amSatFmCatnums)
-        assertTrue(101102 in Sources.amSatLinearCatnums)
+        assertFalse(101102 in Sources.amSatLinearCatnums)
+        assertTrue(101102 in Sources.crossModeCatnums)
+        assertTrue(44909 in Sources.amSatLinearCatnums)
         assertFalse(101101 in Sources.amSatLinearCatnums)
     }
 
@@ -289,7 +322,15 @@ class DataParserTest {
 
     @Test
     fun `Given valid data streams parsed results match`() = runTest(testDispatcher) {
-        assert(dataParser.parseCSVStream(validCSVStream) == dataParser.parseTLEStream(validTLEStream))
+        val csv = dataParser.parseCSVStream(validCSVStream)
+        val tle = dataParser.parseTLEStream(validTLEStream)
+        assertEquals(tle.size, csv.size)
+        for ((csvRow, tleRow) in csv.zip(tle)) {
+            // Same physical precision, not identical floating-point evaluation order.
+            assertEquals(tleRow.epoch, csvRow.epoch, 1e-8)
+            assertEquals(tleRow.bstar, csvRow.bstar, 1e-12)
+            assertEquals(tleRow, csvRow.copy(epoch = tleRow.epoch, bstar = tleRow.bstar))
+        }
     }
 
     @Test

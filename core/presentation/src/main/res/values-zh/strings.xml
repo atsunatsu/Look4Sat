@@ -694,4 +694,15 @@
     <string name="prefs_satellite_backup_title">自动备用星历源</string>
     <string name="prefs_transceiver_backup_title">自动备用转发器源</string>
     <string name="prefs_backup_standby">待命</string>
+    <string name="sat_filter_fm_preset">常用 FM 卫星（预设）</string>
+    <string name="sat_filter_linear_preset">常用线性卫星（预设）</string>
+    <string name="sat_filter_sstv_catalog">SSTV（目录）</string>
+    <string name="sat_filter_cross_mode_preset">跨模式卫星（预设）</string>
+    <string name="sat_filter_preset_note">预设不代表正在工作。近期实报请查看 AMSAT 状态页。</string>
+    <string name="prefs_data_last_usable">最近取得可用数据：%1$s</string>
+    <string name="prefs_data_fetch_partial">部分来源未返回可用数据。</string>
+    <string name="prefs_data_fetch_failed">所有来源均未返回可用数据。</string>
+    <string name="radar_orbit_epoch_age">星历历元 %1$s · 距今 %2$d 小时</string>
+    <string name="radar_orbit_epoch_older">星历历元 %1$s · 距今 %2$d 小时（较旧）</string>
+    <string name="radar_iss_fit_epoch">ISS 预测分段起点 %1$s</string>
 </resources>

@@ -135,7 +135,7 @@ class SelectionRepoSearchTest {
             SatItem(catnum = 67291, name = "QMR-KWT-2 (RS95S)"),
             SatItem(catnum = 101101, name = "UNNE-1B"),
             SatItem(catnum = 98205, name = "UNNE-1B (old analysis ID)"),
-            SatItem(catnum = 101102, name = "Linear satellite"),
+            SatItem(catnum = 101102, name = "SO-132 HADES-L"),
             SatItem(catnum = 40931, name = "LAPAN-A2 (IO-86)")
         )
         val repo = createRepo(items)
@@ -147,14 +147,16 @@ class SelectionRepoSearchTest {
     @Test
     fun `Linear virtual type shows only hardcoded linear satellites`() = runTest {
         val repo = createRepo(sampleItems + listOf(
-            SatItem(catnum = 101102, name = "Linear satellite"),
+            SatItem(catnum = 101102, name = "SO-132 HADES-L"),
             SatItem(catnum = 101101, name = "UNNE-1B")
         ))
         repo.setTypes(listOf("AMSAT Live Linear"))
         val results = repo.getEntriesFlow().first()
         // Hardcoded linear list: RS-44 (44909), FO-29 (24278), AO-7 (7530),
-        // AO-73 (39444), JO-97 (43803), 101102.
-        assertEquals(setOf(7530, 39444, 43803, 101102), results.map { it.catnum }.toSet())
+        // AO-73 (39444), JO-97 (43803). The cross-mode repeater is separate.
+        assertEquals(setOf(7530, 39444, 43803), results.map { it.catnum }.toSet())
+        repo.setTypes(listOf("Cross-mode"))
+        assertEquals(listOf(101102), repo.getEntriesFlow().first().map { it.catnum })
     }
 
     @Test
@@ -244,6 +246,7 @@ class SelectionRepoSearchTest {
         assertEquals("AMSAT Live FM", types[0])
         assertEquals("AMSAT Live Linear", types[1])
         assertEquals("Live SSTV", types[2])
+        assertEquals("Cross-mode", types[3])
         // "All" must be kept in the list (first original type shown after virtual ones).
         assertTrue("All" in types)
     }

@@ -131,7 +131,7 @@ class AmSatRepositoryTest {
 
     @Test
     fun buildStatusesStreakCountsConsecutiveSameStatusReportsPerDay() = runTest {
-        val nowSec = System.currentTimeMillis() / 1000
+        val nowSec = fixtureNowSec
         val remoteSource = FakeAmSatRemoteSource(
             reportsJson = amSatReportsJson(
                 // 当天(day 0)最新槽(slot 0)混合状态:最新 Heard、次新 Heard、再旧 Not Heard → 连续=2
@@ -146,7 +146,7 @@ class AmSatRepositoryTest {
                 // day 2 无报告 → 0
             )
         )
-        val repository = AmSatRepository(remoteSource)
+        val repository = AmSatRepository(remoteSource, nowMillis = { fixtureNowSec * 1000 })
 
         val page = repository.fetchStatus()
         val status = page?.statuses?.single()
@@ -159,8 +159,25 @@ class AmSatRepositoryTest {
     }
 
     @Test
+    fun buildStatusesKeepsUtcMidnightInTheCorrectDay() = runTest {
+        val now = java.time.Instant.parse("2026-12-21T08:00:00Z").epochSecond
+        val midnight = now - 8 * 3600
+        val remote = FakeAmSatRemoteSource(reportsJson = amSatReportsJson(
+            report("previous", "AO-7", "Heard", midnight - 1),
+            report("midnight", "AO-7", "Heard", midnight),
+            report("today", "AO-7", "Heard", midnight + 3600)
+        ))
+        val days = requireNotNull(AmSatRepository(remote, nowMillis = { now * 1000 }).fetchStatus())
+            .statuses.single().days
+        assertEquals(listOf("today", "midnight"), days[0].slots.flatMap { it.reportIds })
+        assertEquals(listOf("previous"), days[1].slots.flatMap { it.reportIds })
+        assertEquals(2, days[0].streakCount)
+        assertEquals(1, days[1].streakCount)
+    }
+
+    @Test
     fun buildStatusesStreakCountsAllReportsWhenStatusNeverChanges() = runTest {
-        val nowSec = System.currentTimeMillis() / 1000
+        val nowSec = fixtureNowSec
         val remoteSource = FakeAmSatRemoteSource(
             reportsJson = amSatReportsJson(
                 report("r1", "AO-7", "Heard", nowSec - 1800),
@@ -169,7 +186,7 @@ class AmSatRepositoryTest {
                 report("r4", "AO-7", "Heard", nowSec - 30000)
             )
         )
-        val repository = AmSatRepository(remoteSource)
+        val repository = AmSatRepository(remoteSource, nowMillis = { fixtureNowSec * 1000 })
 
         val page = repository.fetchStatus()
         assertEquals(4, page?.statuses?.single()?.days?.get(0)?.streakCount)
@@ -177,7 +194,7 @@ class AmSatRepositoryTest {
 
     @Test
     fun buildStatusesStrictMajorityTakesItsColorAndCount() = runTest {
-        val nowSec = System.currentTimeMillis() / 1000
+        val nowSec = fixtureNowSec
 
         val heardMost = firstSlotStatus(
             report("h1", "AO-7", "Heard", nowSec - 3600),
@@ -211,7 +228,7 @@ class AmSatRepositoryTest {
 
     @Test
     fun buildStatusesShowsConflictWhenNoStrictMajority() = runTest {
-        val nowSec = System.currentTimeMillis() / 1000
+        val nowSec = fixtureNowSec
 
         val oneToOne = firstSlotStatus(
             report("h1", "AO-7", "Heard", nowSec - 3600),
@@ -238,7 +255,7 @@ class AmSatRepositoryTest {
 
     @Test
     fun buildStatusesCrewActiveWinsWithCrewPlusHeardCount() = runTest {
-        val nowSec = System.currentTimeMillis() / 1000
+        val nowSec = fixtureNowSec
 
         val crewWithHeard = firstSlotStatus(
             report("c1", "AO-7", "Crew Active", nowSec - 3600),
@@ -260,7 +277,7 @@ class AmSatRepositoryTest {
 
     @Test
     fun buildStatusesMarksOnlyNoStrictMajoritySlotsAsConflicted() = runTest {
-        val nowSec = System.currentTimeMillis() / 1000
+        val nowSec = fixtureNowSec
 
         val majority = firstSlotStatus(
             report("h1", "AO-7", "Heard", nowSec - 3600),
@@ -288,10 +305,12 @@ class AmSatRepositoryTest {
 
 private suspend fun firstSlotStatus(vararg reports: String): SatSlot? {
     val page = AmSatRepository(
-        FakeAmSatRemoteSource(reportsJson = amSatReportsJson(*reports))
+        FakeAmSatRemoteSource(reportsJson = amSatReportsJson(*reports)), nowMillis = { fixtureNowSec * 1000 }
     ).fetchStatus()
-    return page?.statuses?.single()?.days?.get(0)?.slots?.get(0)
+    return page?.statuses?.single()?.days?.get(0)?.slots?.firstOrNull()
 }
+
+private val fixtureNowSec = java.time.Instant.parse("2026-12-21T23:59:59Z").epochSecond
 
 private fun AmSatRepository.seedStatusCache(page: SatStatusPage) {
     val cacheField = AmSatRepository::class.java.getDeclaredField("statusCache")

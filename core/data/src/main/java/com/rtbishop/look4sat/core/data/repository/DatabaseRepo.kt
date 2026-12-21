@@ -45,24 +45,28 @@ class DatabaseRepo(
 
     override suspend fun updateTLEFromFile(uri: String): Int = withContext(dispatcher) {
         var importedCount = 0
-        remoteSource.getFileStream(uri)?.let { stream ->
+        remoteSource.getFileStream(uri)?.use { stream ->
             val entries = mergeEntries(listOf(parseSatelliteStream(uri, unwrapIfZipped(uri, stream))))
-            insertFresherEntries(entries)
-            settingsRepo.setSatelliteTypeIds(customSourceType, entries.map { it.catnum })
-            importedCount = entries.size
+            if (entries.isNotEmpty()) {
+                insertFresherEntries(entries)
+                settingsRepo.setSatelliteTypeIds(customSourceType, entries.map { it.catnum })
+                importedCount = entries.size
+            }
         }
-        setUpdateSuccessful(System.currentTimeMillis())
+        if (importedCount > 0) setUpdateSuccessful(System.currentTimeMillis())
         importedCount
     }
 
     override suspend fun updateTransceiversFromFile(uri: String): Int = withContext(dispatcher) {
         var importedCount = 0
-        remoteSource.getFileStream(uri)?.let { stream ->
-            val transceivers = dataParser.parseJSONStream(unwrapIfZipped(uri, stream))
-            localSource.insertRadios(transceivers, isCustom = true)
-            importedCount = transceivers.size
+        remoteSource.getFileStream(uri)?.use { stream ->
+            val transceivers = dataParser.parseJSONStream(unwrapIfZipped(uri, stream)).filter { it.uuid.isNotBlank() }
+            if (transceivers.isNotEmpty()) {
+                localSource.insertRadios(transceivers, isCustom = true)
+                importedCount = transceivers.size
+            }
         }
-        setUpdateSuccessful(System.currentTimeMillis())
+        if (importedCount > 0) setUpdateSuccessful(System.currentTimeMillis())
         importedCount
     }
 
